@@ -461,7 +461,7 @@ namespace print_attestation.Controllers
 
                 mois.Add(new evolutionPeriodeDto
                 {
-                    numero = m,
+                    numero = i+1,
                     nom = $"{nomsMois[m - 1]} {y}",
                     recherches = recherchesCount,
                     taches = new tachesMoisDto
