@@ -5,6 +5,7 @@
         public string? urlCedeao { get; set; }
         public string? urlGateway { get; set; }
         public string? token { get; set; }
+        public string? codeCompagnie { get; set; }
 
     }
 

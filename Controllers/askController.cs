@@ -13,6 +13,8 @@ using Newtonsoft.Json;
 using OracleApi.Services;
 using print_attestation.ContextDb;
 using print_attestation.Dtos;
+using print_attestation.Dtos.AsaciDto.Request;
+using print_attestation.Dtos.AsaciDto.Response;
 using print_attestation.Dtos.General;
 using print_attestation.Dtos.Request;
 using print_attestation.Dtos.Response;
@@ -24,6 +26,7 @@ using QuestPDF;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using static System.Runtime.InteropServices.JavaScript.JSType;
 
 
 namespace print_attestation.Controllers
@@ -46,11 +49,14 @@ namespace print_attestation.Controllers
         private readonly ZipAttestationService _service;
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ParamAppSettings _param_app_settings;
+
+        private readonly ParamAsaci _paramAsaciData;
+
         private readonly IMapper _mapper;
 
         //private readonly ILogger _logger;
         public askController(askContext askContext, TraceService traceService, ServiceAsaci ServiceAsaci,
-            IOptions<ParamMessage> paramdata, IOptions<ParamAppSettings> param_app_settings, IConfiguration configuration,
+            IOptions<ParamMessage> paramdata, IOptions<ParamAppSettings> param_app_settings, IOptions<ParamAsaci> paramAsaciData, IConfiguration configuration,
             IWebHostEnvironment env, ILogger<askController> logger, IOracleService oracleService,
          ZipJobManager manager,
        ZipAttestationService service, IServiceScopeFactory scopeFactory, IMapper mapper)
@@ -59,6 +65,7 @@ namespace print_attestation.Controllers
             _ServiceAsaci = ServiceAsaci;
             _env = env;
             _paramdata = paramdata.Value;
+            _paramAsaciData = paramAsaciData.Value;
             _param_app_settings = param_app_settings.Value;
             _logger = logger;
             _dbContext = askContext;
@@ -68,6 +75,8 @@ namespace print_attestation.Controllers
             _service = service;
             _scopeFactory = scopeFactory;
             _mapper = mapper;
+
+
 
 
         }
@@ -2112,15 +2121,205 @@ namespace print_attestation.Controllers
         }
 
 
+        [Authorize]
+        [HttpPost("souscriptions")]
+        public async Task<IActionResult> FaireUneSouscription([FromBody] souscriptionDto body)
+        {
+            string _desc_route = "Faire une souscription";
+
+            try
+            {
+
+                t_user dataUser = GetInfoUser();
+
+                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email,description: $"Faire une souscription");
 
 
+
+
+                var rows = await _oracleService.ExecuteQueryAsync(_sql, parameters);
+
+
+                var intermediaire = await _dbContext.t_site
+                    .FirstOrDefaultAsync(m => m.r_code == body.codeIntermediaire && m.r_is_delete != true);
+
+
+                if (intermediaire == null)
+                {
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "Intermédiaire introuvable", instance: HttpContext.Request.Path));
+                }
+
+
+                if (intermediaire.r_code_eAtci == null || string.IsNullOrWhiteSpace(intermediaire.r_code_eAtci))
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "Le code e-ATCI de l'intermédiaire est manquant", instance: HttpContext.Request.Path));
+
+
+
+                SouscriptionRequest bodySoucription = new  SouscriptionRequest
+                {
+                    code_compagnie = _paramAsaciData.codeCompagnie,
+                    code_intermediaire = intermediaire.r_code_eAtci,
+                    code_demandeur = body.codeCompagnie,
+                };
+
+
+                var caracteres = _param_app_settings.immatriculation.charactersToReplace ?? [];
+
+
+                // Mapper les résultats (pagination déjà effectuée dans la requête SQL)
+                var results = rows.Select(row => new DemandeEditionRequest
+                {
+
+
+
+
+                    numero_police = row.ContainsKey("numero_police") ? row["numero_police"]?.ToString() : null,
+                    rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,  
+                    code_nature_attestation = row.ContainsKey("code_nature_attestation") ? row["code_nature_attestation"]?.ToString() : null,
+                    garantie = row.ContainsKey("garantie") ? row["garantie"]?.ToString() : null,
+                    categorie_socio_professionnelle = row.ContainsKey("categorie_socio_professionnelle") ? row["categorie_socio_professionnelle"]?.ToString() : null,
+                    nombre_annees_sans_sinistre = row.ContainsKey("nombre_annees_sans_sinistre") ? row["nombre_annees_sans_sinistre"]?.ToString() : null,
+
+                    type_point_vente_compagnie = row.ContainsKey("type_point_vente_compagnie") ? row["type_point_vente_compagnie"]?.ToString() : null,
+                    code_point_vente_compagnie = row.ContainsKey("code_point_vente_compagnie") ? row["code_point_vente_compagnie"]?.ToString() : null,
+                    denotation_point_vente_compagnie = row.ContainsKey("denotation_point_vente_compagnie") ? row["denotation_point_vente_compagnie"]?.ToString() : null,
+                    contrat = row.ContainsKey("contrat") ? row["contrat"]?.ToString() : null,
+                    zone_circulation = row.ContainsKey("zone_circulation") ? row["zone_circulation"]?.ToString() : null,
+                    date_demande_edition = row.ContainsKey("date_demande_edition") ? row["date_demande_edition"]?.ToString() : null,
+                    date_souscription = row.ContainsKey("date_souscription") ? (row["date_souscription"]) : null,
+                    date_effet = row.ContainsKey("date_effet") ? (row["date_effet"]) : null,
+                    date_echeance = row.ContainsKey("date_echeance") ? (row["date_echeance"]?) : null,
+                    genre_vehicule = row.ContainsKey("genre_vehicule") ? row["genre_vehicule"]?.ToString() : "NA",
+                    numero_immatriculation =  row.ContainsKey("numero_immatriculation") ? ReplaceString(row["numero_immatriculation"]?.ToString() , caracteres): "NA",
+                    type_vehicule = row.ContainsKey("type_vehicule") ? row["type_vehicule"]?.ToString() : "NA",
+                    model_vehicule = row.ContainsKey("model_vehicule") ? row["model_vehicule"]?.ToString() : "NA",
+                    categorie_vehicule = row.ContainsKey("categorie_vehicule") ? row["categorie_vehicule"]?.ToString() : "NA",
+                    usage_vehicule = row.ContainsKey("usage_vehicule") ? row["usage_vehicule"]?.ToString() : "NA",
+                    source_energie = row.ContainsKey("source_energie") ? row["source_energie"]?.ToString() : "NA",
+                    marque_vehicule = row.ContainsKey("marque_vehicule") ? row["marque_vehicule"]?.ToString() : "NA",
+                    numero_chassis = row.ContainsKey("numero_chassis") ? row["numero_chassis"]?.ToString() : "NA",
+                    numero_moteur = row.ContainsKey("numero_moteur") ? row["numero_moteur"]?.ToString() : "NA",
+                    numero_carte_brune_physique = row.ContainsKey("numero_carte_brune_physique") ? row["numero_carte_brune_physique"]?.ToString() : "NA",
+                    numero_rccm = row.ContainsKey("numero_rccm") ? row["numero_rccm"]?.ToString() : "NA",
+                   
+                    bureau_enregistreur = row.ContainsKey("bureau_enregistreur") ? row["bureau_enregistreur"]?.ToString() : "NA",
+                    
+                    nom_souscripteur = row.ContainsKey("nom_souscripteur") ? row["nom_souscripteur"]?.ToString() : "NA",
+                    type_souscripteur = row.ContainsKey("type_souscripteur") ? row["type_souscripteur"]?.ToString() : "NA",
+                    adresse_mail_souscripteur = row.ContainsKey("adresse_mail_souscripteur") ? row["adresse_mail_souscripteur"]?.ToString() : "NA",
+                    numero_telephone_souscripteur = row.ContainsKey("numero_telephone_souscripteur") ? row["numero_telephone_souscripteur"]?.ToString() : "NA",
+                    boite_postale_souscripteur = row.ContainsKey("boite_postale_souscripteur") ? row["boite_postale_souscripteur"]?.ToString() : "NA",
+
+                    nombre_place = row.ContainsKey("nombre_place") ? row["nombre_place"]?.ToString() : "NA",
+
+                    nom_assure = row.ContainsKey("nom_assure") ? row["nom_assure"]?.ToString() : "NA",
+                    type_assure = row.ContainsKey("type_assure") ? row["type_assure"]?.ToString() : "NA",
+                    adresse_mail_assure = row.ContainsKey("adresse_mail_assure") ? row["adresse_mail_assure"]?.ToString() : "NA",
+                    numero_telephone_assure = row.ContainsKey("numero_telephone_assure") ? row["numero_telephone_assure"]?.ToString() : "NA",
+                    profession_assure = row.ContainsKey("profession_assure") ? row["profession_assure"]?.ToString() : "NA",
+                    boite_postale_assure = row.ContainsKey("boite_postale_assure") ? row["boite_postale_assure"]?.ToString() : "NA",
+                    date_premiere_mise_en_circulation = row.ContainsKey("date_premiere_mise_en_circulation") ? row["date_premiere_mise_en_circulation"]?.ToString() : "NA",
+                    valeur_neuve = row.ContainsKey("valeur_neuve") ? row["valeur_neuve"]?.ToString() : "NA",
+                    valeur_venale = row.ContainsKey("valeur_venale") ? row["valeur_venale"]?.ToString() : "NA",
+                    montant_autres_garanties = row.ContainsKey("montant_autres_garanties") ? row["montant_autres_garanties"]?.ToString() : "NA",
+                    montant_prime_nette_total = row.ContainsKey("montant_prime_nette_total") ? row["montant_prime_nette_total"]?.ToString() : "NA",
+                    montant_accessoires = row.ContainsKey("montant_accessoires") ? row["montant_accessoires"]?.ToString() : "NA",
+                    montant_taxes = row.ContainsKey("montant_taxes") ? row["montant_taxes"]?.ToString() : "NA",
+                    montant_carte_brune = row.ContainsKey("montant_carte_brune") ? row["montant_carte_brune"]?.ToString() : "NA",
+                    fga = row.ContainsKey("fga") ? row["fga"]?.ToString() : "NA",
+                    prime_rc = row.ContainsKey("prime_rc") ? row["prime_rc"]?.ToString() : "NA",
+                    montant_prime_ttc = row.ContainsKey("montant_prime_ttc") ? Convert.ToDecimal(row["montant_prime_ttc"] ?? 0) : 0
+
+                 
+
+                }).ToList();
+
+                bodySoucription.liste_demande = results;
+
+                string idempotencyKey = Guid.NewGuid().ToString();
+
+                string requestJson = JsonConvert.SerializeObject(bodySoucription);
+
+
+                // Ajouter la requete dans le log des requêtes envoyées à ASACI
+
+                t_requete_edition re = new t_requete_edition
+                {
+                    r_idempotencyKey = idempotencyKey,
+                    r_num_avenant = body.numAvenant,
+                    r_num_police = body.numPolice,
+                    r_request_json = requestJson,
+                };
+
+                _dbContext.t_requete_edition.Add(re);
+                await _dbContext.SaveChangesAsync();
+
+                var lignes = results.Select(item => new t_requete_edition_ligne
+                {
+                    r_id_requete_edition_fk = re.r_id,
+                    r_numero_immatriculation = item.numero_immatriculation,
+
+                }).ToList();
+                //  Enregistrer les lignes associées à la requête
+                _dbContext.t_requete_edition_ligne.AddRange(lignes);
+                await _dbContext.SaveChangesAsync();
+
+                var result = await _ServiceAsaci.CreerSouscriptionParSucourcheAsync(idempotencyKey, bodySoucription);
+
+                    if (result == null)
+                        return StatusCode(502, "Aucune réponse reçue de PPGateway.");
+
+
+                if (!Tools.Tools.RetourIsSucces(result.status))
+                    return StatusCode(result.status,GeneraleRetour.BuildProblemResponse(new GeneraleRetour { status = result.status, detail = result.detail }, instance: HttpContext.Request.Path));
+
+                var res_data = JsonConvert.DeserializeObject<LienDepotResponse>(result.data);
+
+                if (res_data == null || res_data.statut != "0")
+                    return StatusCode(502, "Réponse de succès PPGateway invalide.");
+
+
+                re.r_requete_id = res_data.additional_information.request_id;
+                re.r_statut_asaci = res_data.additional_information.status;
+                re.r_date_expiration_lien_magic = (DateTime)res_data.additional_information.magic_link_expires_at;
+                _dbContext.t_requete_edition.Update(re);
+
+                // Mettre à jour les lignes existantes avec les liens de dépôt
+                foreach (var info in res_data.infos)
+                {
+                    var ligne = lignes.FirstOrDefault(x =>
+                        x.r_numero_immatriculation == info.numero_immatriculation
+                    );
+
+                    if (ligne != null)
+                    {
+                        ligne.r_lien_magic = info.lien_pdf;
+                        _dbContext.t_requete_edition_ligne.Update(ligne);
+                    }
+                }
+
+
+
+
+                return Ok(PaginatedResponse<AttestationResponseDto>.Create(results, total, page, limit));
+            }
+            catch (OracleNetworkException ex)
+            {
+                _logger.LogError(ex, "[EndPoint {Route}] Oracle indisponible", _desc_route);
+                return StatusCode(503, GeneraleRetour.BuildProblemResponse(
+                    new GeneraleRetour
+                    {
+                        status = 503,
+                        detail = "Le service Oracle est temporairement indisponible. Veuillez réessayer dans quelques instants."
+                    },
+                    instance: HttpContext.Request.Path));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"[EndPoint {_desc_route}] ===============================>{ex.Message}");
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path));
+            }
         }
-
-
-
-
-
-
 
 
 
@@ -2167,6 +2366,25 @@ namespace print_attestation.Controllers
             {
                 var caractereSql = caractere.Replace("'", "''");
                 resultat = $"REPLACE({resultat}, '{caractereSql}', '')";
+            }
+
+            return resultat;
+        }
+
+
+        public static string ReplaceString(string expression, params string[] caracteres)
+        {
+            if (string.IsNullOrWhiteSpace(expression))
+                return string.Empty;
+
+            string resultat = expression.Trim();
+
+            foreach (var caractere in caracteres)
+            {
+                if (!string.IsNullOrEmpty(caractere))
+                {
+                    resultat = resultat.Replace(caractere, "");
+                }
             }
 
             return resultat;

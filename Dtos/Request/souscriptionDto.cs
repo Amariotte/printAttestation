@@ -6,7 +6,7 @@ namespace print_attestation.Dtos.Request
     {
         public string? numPolice { get; set; }
         public string? codeIntermediaire { get; set; }
-        public int? numAvenant { get; set; }
+        public string? numAvenant { get; set; }
     }
 
     public class souscriptionDtoValidator : AbstractValidator<souscriptionDto>
@@ -20,7 +20,7 @@ namespace print_attestation.Dtos.Request
                 .NotEmpty().WithMessage("Le code de l'intermédiaire est obligatoire.");
 
             RuleFor(x => x.numAvenant)
-                .GreaterThan(0).WithMessage("Le numéro d'avenant doit être valide.");
+                .NotEmpty().WithMessage("Le numéro d'avenant est obligatoire.");
         }
     }
 }

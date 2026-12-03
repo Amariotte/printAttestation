@@ -30,7 +30,11 @@ namespace print_attestation.Model
 
         public t_type_site? r_type_site { get; set; }
 
-    
+
+
+        public string r_code_eAtci { get; set; } = string.Empty;
+
+
 
         public ICollection<t_user>? r_users { get; set; } = new List<t_user>();
 

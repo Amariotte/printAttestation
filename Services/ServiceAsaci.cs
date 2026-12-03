@@ -1,8 +1,11 @@
 ﻿using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
 using Microsoft.Extensions.Options;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using print_attestation.Dtos.AsaciDto.Request;
+using print_attestation.Dtos.AsaciDto.Response;
 using print_attestation.Dtos.General;
 
 
@@ -120,21 +123,106 @@ namespace print_attestation.Services
 
 
 
-        public async Task<string> CreerAncienneSouscriptionAsync( SouscriptionRequest request)
+
+        public async Task<GeneraleRetour> CreerSouscriptionParSucourcheAsync(string idempotencyKey, SouscriptionRequest request)
         {
-            var response = await _client.PostAsJsonAsync( "souscriptions/old", request);
-            var content = await response.Content.ReadAsStringAsync();
+            var service = new GeneraleRetour();
 
-            if (!response.IsSuccessStatusCode)
+            try
             {
-                throw new HttpRequestException(
-                    $"Erreur PPGateway : {(int)response.StatusCode} - {content}");
-            }
+                // Génération de la clé d'idempotence
 
-            return content;
+                // Création de la requête HTTP
+                using (var httpRequest = new HttpRequestMessage(
+                    HttpMethod.Post,
+                    "souscriptions/old"))
+                {
+                    // Bearer Token
+                    httpRequest.Headers.Authorization = new AuthenticationHeaderValue( "Bearer", _paramData.token);
+
+                    // Clé d'idempotence
+                    httpRequest.Headers.Add( "Idempotency-Key", idempotencyKey);
+
+                    // Accept JSON
+                    httpRequest.Headers.Accept.Add( new MediaTypeWithQualityHeaderValue("application/json") );
+
+                    // Corps JSON
+                    httpRequest.Content = new StringContent(
+                        JsonConvert.SerializeObject(request),
+                        Encoding.UTF8,
+                        "application/json"
+                    );
+
+                    // Envoi de la requête
+                    using (var response = await _client.SendAsync(httpRequest))
+                    {
+                        var content = await response.Content.ReadAsStringAsync();
+
+                        service.status = (int)response.StatusCode;
+
+                        // CAS 1 : Erreur HTTP 422
+                        if ((int)response.StatusCode == 422)
+                        {
+                            service.title = "Erreur de validation";
+
+                            var resultat =
+                                JsonConvert.DeserializeObject<GeneraleRetourErreurAsaci>(content);
+
+                            service.detail = resultat?.errors != null
+                                ? string.Join(" | ",
+                                    resultat.errors.Select(e => e.detail))
+                                : "Les données de la souscription sont invalides.";
+
+                            _logger.LogWarning(
+                                "Erreur validation API ASACI : {Content}",
+                                service.detail
+                            );
+
+                            return service;
+                        }
+
+                        // CAS 2 : Autres erreurs HTTP
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            service.title = "Erreur API ASACI";
+                            service.detail = content;
+
+                            _logger.LogError(
+                                "Erreur création souscription : {StatusCode} - {Content}",
+                                (int)response.StatusCode,
+                                content
+                            );
+
+                            return service;
+                        }
+
+                    
+                        // CAS 3 : Succès
+                        service.data = content;
+                        service.title = "Souscription envoyée avec succès";
+                        service.detail = "La demande a été transmise à ASACI.";
+
+                        return service;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Erreur lors de la création de la souscription."
+                );
+
+                service.status = 500;
+                service.title = "Erreur interne";
+                service.detail = ex.Message;
+
+                return service;
+            }
         }
 
 
+ 
         public async Task<GeneraleRetour> ConsulterSouscriptionAsync(string requestId)
         {
             var service = new GeneraleRetour();
@@ -165,7 +253,7 @@ namespace print_attestation.Services
                         "application/json"));
 
                 _logger.LogInformation(
-                    "Consultation de la demande PPGateway : {RequestId}",
+                    "Consultation de la demande ASACI : {RequestId}",
                     requestId);
 
                 using HttpResponseMessage response =
@@ -867,12 +955,10 @@ public async Task<GeneraleRetour> SuivreStatutAsync(string requestId)
             return service;
         }
 
-    }
+    
 
     
-public async Task<GeneraleRetour> CreerAvenantAsync(
-    string requestId,
-    AvenantRequest parametres)
+public async Task<GeneraleRetour> CreerAvenantAsync( string requestId, AvenantRequest parametres)
         {
             var service = new GeneraleRetour();
 
@@ -905,7 +991,7 @@ public async Task<GeneraleRetour> CreerAvenantAsync(
                     request.Headers.Authorization =
                         new System.Net.Http.Headers.AuthenticationHeaderValue(
                             "Bearer",
-                            _paramData.TokenPPGateway
+                            _paramData.token
                         );
 
                     request.Headers.Accept.Add(
@@ -974,4 +1060,5 @@ public async Task<GeneraleRetour> CreerAvenantAsync(
             return service;
         }
 
+    }
     }
