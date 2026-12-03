@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Net;
 using AutoMapper;
 using AutoMapper.QueryableExtensions;
+using FluentValidation;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -1896,6 +1897,233 @@ namespace print_attestation.Controllers
             var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             return File(stream, contentType, Path.GetFileName(path));
         }
+
+
+
+        /// GENERATION D'ATTESTATION
+
+        [Authorize]
+        [HttpPost("polices")]
+        public async Task<IActionResult> GetPolices([FromQuery] string query, [FromQuery] int page = 1, [FromQuery] int limit = 10, [FromQuery] string dateDebut = "", [FromQuery] string dateFin = "")
+        {
+            string _desc_route = "Obtenir les polices";
+
+            try
+            {
+
+                t_user dataUser = GetInfoUser();
+
+
+
+
+                await _traceService.TraceActionAsync(
+                  TYPE_ACTION.CONSULTER_POLICE,
+                  userId: dataUser.r_id,
+                  userEmail: dataUser.r_email,
+                  description: $"Obtention des polices");
+
+               
+                var pagination = new PaginationParams(page, limit);
+
+
+                string statutSql = "";
+                string codeInteSql = "";
+                string dateSql = "";
+
+                DateTime? parsedDateDebut = null;
+                DateTime? parsedDateFin = null;
+
+                if (!string.IsNullOrWhiteSpace(dateDebut))
+                {
+                    if (!DateTime.TryParse(dateDebut, out var dDebut))
+                        return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Format dateDebut invalide", instance: HttpContext.Request.Path));
+
+                    parsedDateDebut = dDebut.Date;
+                }
+
+                if (!string.IsNullOrWhiteSpace(dateFin))
+                {
+                    if (!DateTime.TryParse(dateFin, out var dFin))
+                        return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Format dateFin invalide", instance: HttpContext.Request.Path));
+
+                    parsedDateFin = dFin.Date;
+                }
+
+                if (parsedDateDebut.HasValue && parsedDateFin.HasValue && parsedDateDebut.Value > parsedDateFin.Value)
+                    return BadRequest(GeneraleRetour.BuildBadRequest(detail: "dateDebut ne peut pas être supérieure à dateFin", instance: HttpContext.Request.Path));
+
+                if (parsedDateDebut.HasValue && !parsedDateFin.HasValue)
+                    dateSql = " AND TRUNC(p.CREE__LE) >= TRUNC(:dateDebut)";
+                else if (!parsedDateDebut.HasValue && parsedDateFin.HasValue)
+                    dateSql = " AND TRUNC(p.CREE__LE) <= TRUNC(:dateFin)";
+                else if (parsedDateDebut.HasValue && parsedDateFin.HasValue)
+                    dateSql = " AND TRUNC(p.CREE__LE) BETWEEN TRUNC(:dateDebut) AND TRUNC(:dateFin)";
+
+                var caracteres = _param_app_settings.immatriculation.charactersToReplace ?? [];
+
+                var numPoliceSql = SqlReplace("p.NUMEPOLI", caracteres);
+                var cleRechercheSql = SqlReplace(":cleRecherche", caracteres);
+
+              
+
+                if (User.HasScope(Scopes.utilisateur) || User.HasScope(Scopes.responsable_intermediaire)) // Uniquement le site de l'utilisateur connecté
+                {
+                    codeInteSql = " AND p.CODEINTE =:codeInte";
+                }
+
+
+                // Requête SQL pour compter le nombre total d'attestations correspondant à la recherche
+                string _sqlCount = @"SELECT count(*) AS nb
+                                        FROM police p LEFT JOIN intermediaire i ON p.CODEINTE = i.CODEINTE
+                                        WHERE (p.LIEN_PDF IS NOT NULL OR p.LIEN_IMG IS NOT NULL OR p.LIEN__QR IS NOT NULL)
+                                          AND ( UPPER(TRIM(p.NUMEIMMA)) = UPPER(:cleRecherche) OR UPPER({numeImmaSql}) = UPPER({cleRechercheSql}) OR UPPER(TRIM(p.NUMECHAS)) = UPPER(:cleRecherche) OR TRIM(p.NUMATTDI) = UPPER(:cleRecherche) OR UPPER(TO_CHAR(p.NUMEPOLI)) = UPPER(:cleRecherche) OR UPPER(TO_CHAR(p.CODEINTE)) || '/' || UPPER(TRIM(TO_CHAR(p.NUMEPOLI))) = UPPER(:cleRecherche))
+                                           {statutSql}{codeInteSql}{dateSql}";
+               
+                _sqlCount = _sqlCount.Replace("{statutSql}", statutSql);
+                _sqlCount = _sqlCount.Replace("{codeInteSql}", codeInteSql);
+                _sqlCount = _sqlCount.Replace("{dateSql}", dateSql);
+                _sqlCount = _sqlCount.Replace("{numPoliceSql}", numPoliceSql);
+                _sqlCount = _sqlCount.Replace("{cleRechercheSql}", cleRechercheSql);
+
+                // Requête SQL sécurisée avec pagination Oracle (ROWNUM)
+                int offset = (page - 1) * limit;
+                string _sql = @"SELECT * FROM (
+                                    SELECT t.*, ROWNUM rn
+                                    FROM (
+                                        SELECT TO_CHAR(a.CODEINTE) || '/' || TO_CHAR(a.NUMEPOLI) AS NUMEPOLI,
+                                               a.DATEFFAT,a.DATECHAT,a.MARQVEHI,a.TYPEVEHI,a.NUMEIMMA,a.NUMECHAS,
+                                               a.PROPATTE,a.NUMATTDI,a.LIEN_PDF,a.LIEN__QR,a.LIEN_IMG,a.CODEINTE,
+                                               i.RAISOCIN,a.CREE__LE,
+                                         CASE WHEN TRUNC(a.DATECHAT) >= TRUNC(SYSDATE) THEN 'ACTIVE' ELSE 'EXPIREE' END AS STATUT
+                                        FROM attestation_risque a 
+                                        LEFT JOIN intermediaire i ON a.CODEINTE = i.CODEINTE
+                                        WHERE (a.LIEN_PDF IS NOT NULL OR a.LIEN_IMG IS NOT NULL OR a.LIEN__QR IS NOT NULL)
+                                          AND (UPPER(TRIM(a.NUMEIMMA)) = UPPER(:cleRecherche) OR UPPER(TRIM(a.NUMECHAS)) = UPPER(:cleRecherche) OR 
+                                               UPPER(TRIM(a.NUMATTDI)) = UPPER(:cleRecherche) OR UPPER(TO_CHAR(a.NUMEPOLI)) = :cleRecherche OR
+                                               UPPER({numeImmaSql}) = UPPER({cleRechercheSql}) OR
+                                               UPPER(TO_CHAR(a.CODEINTE)) || '/' || UPPER(TRIM(TO_CHAR(a.NUMEPOLI))) = UPPER(:cleRecherche))
+                                            {statutSql}{codeInteSql}{dateSql}
+                                        ORDER BY a.CREE__LE DESC, a.DATECHAT DESC, a.DATEFFAT DESC
+                                    ) t
+                                    WHERE ROWNUM <= :maxRow
+                                )
+                                WHERE rn > :offset";
+
+                _sql = _sql.Replace("{statutSql}", statutSql);
+                _sql = _sql.Replace("{codeInteSql}", codeInteSql);
+                _sql = _sql.Replace("{dateSql}", dateSql);
+                _sql = _sql.Replace("{numeImmaSql}", numeImmaSql);
+                _sql = _sql.Replace("{cleRechercheSql}", cleRechercheSql);
+
+                // Paramètres pour la requête COUNT
+                var countParameters = new Dictionary<string, object>
+                {
+                    { ":cleRecherche", cleRecherche }
+                };
+
+
+                // Paramètres pour la requête paginée
+                var parameters = new Dictionary<string, object>
+                {
+                    { ":cleRecherche", cleRecherche },
+                    { ":offset", offset },
+                    { ":maxRow", offset + limit }
+                };
+
+                if (!string.IsNullOrWhiteSpace(codeInteSql))
+                {
+                    string codeInte = dataUser.r_site != null ? dataUser.r_site.r_code : string.Empty;
+                    parameters.Add(":codeInte", codeInte);
+                    countParameters.Add(":codeInte", codeInte);
+                }
+
+                if (parsedDateDebut.HasValue)
+                {
+                    parameters.Add(":dateDebut", parsedDateDebut.Value);
+                    countParameters.Add(":dateDebut", parsedDateDebut.Value);
+                }
+
+                if (parsedDateFin.HasValue)
+                {
+                    parameters.Add(":dateFin", parsedDateFin.Value);
+                    countParameters.Add(":dateFin", parsedDateFin.Value);
+                }
+
+                var rowsCount = await _oracleService.ExecuteQueryAsync(_sqlCount, countParameters);
+                if (!rowsCount.Any())
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "Aucune attestation trouvée", instance: HttpContext.Request.Path));
+
+                // Total avant pagination - gérer différents types numériques retournés par Oracle
+                var totalValue = rowsCount.FirstOrDefault()?["NB"];
+                int total = 0;
+                if (totalValue != null)
+                {
+                    total = Convert.ToInt32(totalValue);
+                }
+
+                if (total == 0)
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "Aucune attestation trouvée", instance: HttpContext.Request.Path));
+
+
+                var rows = await _oracleService.ExecuteQueryAsync(_sql, parameters);
+
+                // Mapper les résultats (pagination déjà effectuée dans la requête SQL)
+                var results = rows.Select(row => new AttestationResponseDto
+                {
+                    numPolice = row.ContainsKey("NUMEPOLI") ? row["NUMEPOLI"]?.ToString() : null,
+                    dateEffet = row.ContainsKey("DATEFFAT") ? (row["DATEFFAT"] as DateTime?) : null,
+                    dateEcheance = row.ContainsKey("DATECHAT") ? (row["DATECHAT"] as DateTime?) : null,
+                    dateCreation = row.ContainsKey("CREE__LE") ? (row["CREE__LE"] as DateTime?) : null,
+                    marqueVehicule = row.ContainsKey("MARQVEHI") ? row["MARQVEHI"]?.ToString() : null,
+                    typeVehicule = row.ContainsKey("TYPEVEHI") ? row["TYPEVEHI"]?.ToString() : null,
+                    numImmatriculation = row.ContainsKey("NUMEIMMA") ? row["NUMEIMMA"]?.ToString() : null,
+                    numChassis = row.ContainsKey("NUMECHAS") ? row["NUMECHAS"]?.ToString() : null,
+                    nomAssure = row.ContainsKey("PROPATTE") ? row["PROPATTE"]?.ToString() : null,
+                    numAttestation = row.ContainsKey("NUMATTDI") ? row["NUMATTDI"]?.ToString() : null,
+                    urlPdf = row.ContainsKey("LIEN_PDF") ? row["LIEN_PDF"]?.ToString() : null,
+                    urlQr = row.ContainsKey("LIEN__QR") ? row["LIEN__QR"]?.ToString() : null,
+                    urlImage = row.ContainsKey("LIEN_IMG") ? row["LIEN_IMG"]?.ToString() : null,
+                    nomIntermediaire = row.ContainsKey("RAISOCIN") ? row["RAISOCIN"].ToString() : null,
+                    codeIntermediaire = row.ContainsKey("CODEINTE") ? row["CODEINTE"].ToString() : null,
+                    statut = row.ContainsKey("STATUT") ? row["STATUT"].ToString() : null,
+
+                }).ToList();
+
+
+
+                return Ok(PaginatedResponse<AttestationResponseDto>.Create(results, total, page, limit));
+            }
+            catch (OracleNetworkException ex)
+            {
+                _logger.LogError(ex, "[EndPoint {Route}] Oracle indisponible", _desc_route);
+                return StatusCode(503, GeneraleRetour.BuildProblemResponse(
+                    new GeneraleRetour
+                    {
+                        status = 503,
+                        detail = "Le service Oracle est temporairement indisponible. Veuillez réessayer dans quelques instants."
+                    },
+                    instance: HttpContext.Request.Path));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"[EndPoint {_desc_route}] ===============================>{ex.Message}");
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path));
+            }
+        }
+
+
+
+
+        }
+
+
+
+
+
+
+
+
+
 
 
         [NonAction]

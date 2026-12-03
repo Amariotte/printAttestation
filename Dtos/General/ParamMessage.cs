@@ -3,6 +3,8 @@
     public class ParamAsaci
     {
         public string? urlCedeao { get; set; }
+        public string? urlGateway { get; set; }
+        public string? token { get; set; }
 
     }
 
