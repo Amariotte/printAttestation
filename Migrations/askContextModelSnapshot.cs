@@ -636,6 +636,9 @@ namespace print_attestation.Migrations
                     b.Property<bool>("r_is_delete")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<string>("r_lien_magic")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("r_lien_paiement")
                         .HasColumnType("longtext");
 
@@ -643,6 +646,7 @@ namespace print_attestation.Migrations
                         .HasColumnType("decimal(65,30)");
 
                     b.Property<string>("r_num_avenant")
+                        .IsRequired()
                         .HasColumnType("longtext");
 
                     b.Property<string>("r_num_police")
@@ -662,10 +666,6 @@ namespace print_attestation.Migrations
 
                     b.Property<string>("r_response_json")
                         .HasColumnType("longtext");
-
-                    b.Property<int>("r_status")
-                        .HasMaxLength(100)
-                        .HasColumnType("int");
 
                     b.Property<string>("r_statut_asaci")
                         .HasColumnType("longtext");
@@ -712,10 +712,10 @@ namespace print_attestation.Migrations
                     b.Property<string>("r_lien_attestation")
                         .HasColumnType("longtext");
 
-                    b.Property<string>("r_lien_magic")
+                    b.Property<string>("r_numero_immatriculation")
                         .HasColumnType("longtext");
 
-                    b.Property<string>("r_numero_immatriculation")
+                    b.Property<string>("r_payload")
                         .HasColumnType("longtext");
 
                     b.Property<DateTime?>("r_updated_at")
@@ -1061,6 +1061,9 @@ namespace print_attestation.Migrations
                         .HasColumnType("int");
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("r_id"));
+
+                    b.Property<string>("r_code_eAtci")
+                        .HasColumnType("longtext");
 
                     b.Property<DateTime?>("r_created_at")
                         .HasColumnType("datetime(6)");

@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Net;
 using AutoMapper;
 using AutoMapper.QueryableExtensions;
+using Azure;
 using FluentValidation;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authorization;
@@ -12,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Newtonsoft.Json;
 using OracleApi.Services;
+using Org.BouncyCastle.Ocsp;
 using print_attestation.ContextDb;
 using print_attestation.Dtos;
 using print_attestation.Dtos.AsaciDto.Request;
@@ -19,6 +21,7 @@ using print_attestation.Dtos.AsaciDto.Response;
 using print_attestation.Dtos.General;
 using print_attestation.Dtos.Request;
 using print_attestation.Dtos.Response;
+using print_attestation.Dtos.Souscriptions;
 using print_attestation.Enum;
 using print_attestation.Model;
 using print_attestation.ScopeAttribute;
@@ -28,8 +31,8 @@ using QuestPDF;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
-using static System.Runtime.InteropServices.JavaScript.JSType;
-using static Org.BouncyCastle.Asn1.Cmp.Challenge;
+using static QuestPDF.Helpers.Colors;
+
 
 
 namespace print_attestation.Controllers
@@ -973,14 +976,6 @@ namespace print_attestation.Controllers
                         }
 
 
-
-
-
-
-
-
-
-
                         var existingSite = await _dbContext.t_site.FirstOrDefaultAsync(s => s.r_code == codeInt);
                         if (existingSite != null)
                         {
@@ -1914,8 +1909,77 @@ namespace print_attestation.Controllers
 
         /// GENERATION D'ATTESTATION
 
-      
-        
+        [Authorize]
+        [HttpGet("polices")]
+        public async Task<IActionResult> GetPolices([FromQuery] long? numPolice, [FromQuery] string? codeIntermediaire)
+        {
+            try
+            {
+
+                t_user dataUser = GetInfoUser();
+
+
+                string sql = @"SELECT p.CODEINTE,p.NUMEPOLI,p.AVENMODI, p.CODECATE, p.DATEEFFE, p.DATEECHE, a.ADRASSAR,q.PRIMNETT FROM POLICE p
+            LEFT JOIN ASSURE a ON p.CODEASSU = a.CODEASSU
+            LEFT JOIN QUITTANCE q ON q.NUMEPOLI = p.NUMEPOLI
+                AND q.CODEINTE = p.CODEINTE AND q.NUMEAVEN = p.AVENMODI
+            WHERE 1 = 1";
+
+                var parameters = new Dictionary<string, object>();
+
+                if (numPolice.HasValue)
+                {
+                    sql += " AND p.NUMEPOLI = :numPolice";
+                    parameters.Add(":numPolice", numPolice.Value);
+                }
+
+
+                if (User.HasScope(Scopes.utilisateur) || User.HasScope(Scopes.responsable_intermediaire) || User.HasScope(Scopes.bureau_direct)) // Uniquement le site de l'utilisateur connecté
+                {
+                    string codeInte = dataUser.r_site != null ? dataUser.r_site.r_code : string.Empty;
+                    codeIntermediaire = codeInte;
+                }
+
+
+
+                if (!string.IsNullOrWhiteSpace(codeIntermediaire))
+                {
+                   sql += " AND p.CODEINTE = :codeIntermediaire";
+                    parameters.Add(":codeIntermediaire", codeIntermediaire);
+                }
+
+                sql += " ORDER BY p.NUMEPOLI DESC";
+
+                var result = await _oracleService.ExecuteQueryAsync(
+                    sql,
+                    parameters
+                );
+
+                if (result == null || !result.Any())
+                {
+                    return NotFound(new { message = "Aucune police trouvée."});
+                }
+
+                return Ok(result);
+            }
+            catch (OracleNetworkException ex)
+            {
+                return StatusCode(503, new
+                {
+                    message = "Impossible de joindre le serveur Oracle.",
+                    detail = ex.Message
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    message = "Une erreur est survenue lors de la récupération des polices.",
+                    detail = ex.Message
+                });
+            }
+        }
+
 
 
 
@@ -2179,6 +2243,11 @@ SELECT TO_CHAR(SYSDATE, 'YYYY-MM-DD') AS ""date_demande_edition"",
 
     NVL(s.TELPORAS, s.TELEASSU)
         AS ""tel_assure"",
+
+      NVL(s.MAILASSU, 'na@gmail.com')
+        AS ""adresse_mail_assure"",
+
+NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
 
     NVL((
         SELECT MAX(md.CODEDEST)
@@ -2472,7 +2541,6 @@ WHERE r.CODEINTE = :codeInte
                 }
 
 
-
                 SouscriptionRequest bodySoucription = new SouscriptionRequest
                 {
                     code_compagnie = _paramAsaciData.codeCompagnie,
@@ -2482,7 +2550,6 @@ WHERE r.CODEINTE = :codeInte
 
 
                 var caracteres = _param_app_settings.immatriculation.charactersToReplace ?? [];
-
 
                 // Mapper les résultats (pagination déjà effectuée dans la requête SQL)
                 var results = rows.Select(row => new DemandeEditionRequest
@@ -2494,16 +2561,25 @@ WHERE r.CODEINTE = :codeInte
                     garantie = row.ContainsKey("garantie") ? row["garantie"]?.ToString() : null,
                     categorie_socio_professionnelle = row.ContainsKey("categorie_socio_professionnelle") ? row["categorie_socio_professionnelle"]?.ToString() : null,
                     nombre_annees_sans_sinistre = row.ContainsKey("nombre_annees_sans_sinistre") ? row["nombre_annees_sans_sinistre"]?.ToString() : null,
+                    charge_utile = row.ContainsKey("charge_utile") ? row["charge_utile"]?.ToString() : "NA",
 
                     type_point_vente_compagnie = row.ContainsKey("type_point_vente_compagnie") ? row["type_point_vente_compagnie"]?.ToString() : null,
                     code_point_vente_compagnie = row.ContainsKey("code_point_vente_compagnie") ? row["code_point_vente_compagnie"]?.ToString() : null,
-                    denotation_point_vente_compagnie = row.ContainsKey("denom_point_vente") ? row["denom_point_vente"]?.ToString() : null,
+                    denomination_point_vente_compagnie = row.ContainsKey("denom_point_vente") ? row["denom_point_vente"]?.ToString() : null,
                     contrat = row.ContainsKey("contrat") ? row["contrat"]?.ToString() : null,
                     zone_circulation = row.ContainsKey("zone_circulation") ? row["zone_circulation"]?.ToString() : null,
                     date_demande_edition = row.ContainsKey("date_demande_edition") ? row["date_demande_edition"]?.ToString() : null,
                     date_souscription = row.ContainsKey("date_souscription") ? (row["date_souscription"]?.ToString()) : null,
                     date_effet = row.ContainsKey("date_effet") ? (row["date_effet"]?.ToString()) : null,
-                    date_echeance = row.ContainsKey("date_echeance") ? (row["date_echeance"]?.ToString()) : null,
+                  //  date_echeance = row.ContainsKey("date_echeance") ? (row["date_echeance"]?.ToString()) : null,
+
+
+
+                    date_echeance = row.ContainsKey("date_echeance")&& DateTime.TryParse(row["date_echeance"]?.ToString(), out var dateEcheance)? dateEcheance.AddDays(1).ToString("yyyy-MM-dd"): null,
+
+
+
+
                     genre_vehicule = row.ContainsKey("genre_vehicule") ? row["genre_vehicule"]?.ToString() : "NA",
                     numero_immatriculation = row.ContainsKey("numero_immatriculation") ? ReplaceString(row["numero_immatriculation"]?.ToString(), caracteres) : "NA",
                     type_vehicule = row.ContainsKey("type_vehicule") ? row["type_vehicule"]?.ToString() : "NA",
@@ -2542,8 +2618,10 @@ WHERE r.CODEINTE = :codeInte
                     montant_taxes = row.ContainsKey("montant_taxes") ? row["montant_taxes"]?.ToString() : "NA",
                     montant_carte_brune = row.ContainsKey("montant_carte_brune") ? row["montant_carte_brune"]?.ToString() : "NA",
                     fga = row.ContainsKey("fga") ? row["fga"]?.ToString() : "NA",
-                    prime_rc = row.ContainsKey("prime_rc") ? row["prime_rc"]?.ToString() : "NA",
-                    montant_prime_ttc = row.ContainsKey("montant_prime_ttc") ? Convert.ToDecimal(row["montant_prime_ttc"] ?? 0) : 0
+                    prime_rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : "NA",
+                    montant_prime_ttc = row.ContainsKey("montant_prime_ttc") ? Convert.ToInt32(row["montant_prime_ttc"] ?? 0) : 0,
+                    poids_total_autorise_en_charge = 3000
+
 
 
 
@@ -2558,7 +2636,7 @@ WHERE r.CODEINTE = :codeInte
 
                 // Ajouter la requete dans le log des requêtes envoyées à ASACI
 
-                t_requete_edition re = new t_requete_edition
+                t_requete_edition req = new t_requete_edition
                 {
                     r_user_editeur_id_fk = dataUser.r_id,
                     r_idempotency_key = idempotencyKey,
@@ -2568,12 +2646,13 @@ WHERE r.CODEINTE = :codeInte
                     r_statut_asaci = STATUT_SOUSCRIPTION.EN_ATTENTE
                 };
 
-                _dbContext.t_requete_edition.Add(re);
+                _dbContext.t_requete_edition.Add(req);
                 await _dbContext.SaveChangesAsync();
 
                 var lignes = results.Select(item => new t_requete_edition_ligne
                 {
-                    r_id_requete_edition_fk = re.r_id,
+                    r_id_requete_edition_fk = req.r_id,
+                    r_payload = JsonConvert.SerializeObject(item),
                     r_numero_immatriculation = item.numero_immatriculation,
 
                 }).ToList();
@@ -2584,8 +2663,7 @@ WHERE r.CODEINTE = :codeInte
                 var result = await _ServiceAsaci.CreerSouscriptionParSucourcheAsync(idempotencyKey, bodySoucription);
 
                 if (result == null)
-                    return StatusCode(502, "Aucune réponse reçue de PPGateway.");
-
+                    return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path,detail: "Aucune réponse reçue de API ASACI."));
 
                 if (!Tools.Tools.RetourIsSucces(result.status))
                     return StatusCode(result.status, GeneraleRetour.BuildProblemResponse(new GeneraleRetour { status = result.status, detail = result.detail }, instance: HttpContext.Request.Path));
@@ -2593,29 +2671,27 @@ WHERE r.CODEINTE = :codeInte
                 var res_data = JsonConvert.DeserializeObject<LienDepotResponse>(result.data);
 
                 if (res_data == null || res_data.statut != "0")
-                    return StatusCode(502, "Réponse de succès PPGateway invalide.");
+                    return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path, detail: "Réponse reçue de API ASACI invalide."));
 
 
-                re.r_requete_id = res_data.additional_information.request_id;
-                re.r_statut_asaci = res_data.additional_information.status;
-                re.r_date_expiration_lien_magic = DateTime.Parse(res_data.additional_information.magic_link_expires_at).ToLocalTime();
-                _dbContext.t_requete_edition.Update(re);
+                req.r_requete_id = res_data.additional_information.request_id;
+                req.r_statut_asaci = res_data.additional_information.status;
+                req.r_lien_magic = res_data.infos[0].lien_pdf;
+                req.r_date_expiration_lien_magic = DateTime.Parse(res_data.additional_information.magic_link_expires_at).ToLocalTime();
+                _dbContext.t_requete_edition.Update(req);
+                _dbContext.SaveChanges();
 
-                // Mettre à jour les lignes existantes avec les liens de dépôt
-                foreach (var info in res_data.infos)
+
+                var dt = new lienMagicResponse
                 {
-                    var ligne = lignes.FirstOrDefault(x =>
-                        x.r_numero_immatriculation == info.numero_immatriculation
-                    );
+                    requestId = req.r_requete_id,
+                    status = req.r_statut_asaci,
+                    magicLien = req.r_lien_magic
+                };
 
-                    if (ligne != null)
-                    {
-                        ligne.r_lien_magic = info.lien_pdf;
-                        _dbContext.t_requete_edition_ligne.Update(ligne);
-                    }
-                }
 
-                return Ok();
+
+                return Ok(dt);
 
 
             }
@@ -2641,22 +2717,17 @@ WHERE r.CODEINTE = :codeInte
 
 
         [Authorize]
-        [HttpGet("souscriptions/{requestId}")]
+        [HttpGet("souscriptions/{requestId}/lien")]
         public async Task<IActionResult> RegenererLeLienMagic([FromRoute] string requestId)
         {
-            string _desc_route = "Faire une souscription";
+            string _desc_route = "Régenerer le lien magic" ;
 
             try
             {
 
                 t_user dataUser = GetInfoUser();
 
-                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Faire une souscription");
-
-
-
-              
-                var caracteres = _param_app_settings.immatriculation.charactersToReplace ?? [];
+                await _traceService.TraceActionAsync(TYPE_ACTION.REGENERER_LIEN_MAGIC, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Faire une souscription");
 
 
                 var req = await _dbContext.t_requete_edition
@@ -2684,13 +2755,76 @@ WHERE r.CODEINTE = :codeInte
 
                 req.r_statut_asaci = res_data.additional_information.status;
                 req.r_date_expiration_lien_magic = DateTime.Parse(res_data.additional_information.magic_link_expires_at).ToLocalTime();
+                req.r_lien_magic = res_data.infos[0].lien_pdf;
+                _dbContext.t_requete_edition.Update(req);
+                _dbContext.SaveChanges();
+
+
+                var dt = new lienMagicResponse
+                {
+                    requestId = req.r_requete_id,
+                    status = req.r_statut_asaci,
+                    magicLien = req.r_lien_magic
+                };
+
+
+
+                return Ok(dt);
+            }
+          
+            catch (Exception ex)
+            {
+                _logger.LogError($"[EndPoint {_desc_route}] ===============================>{ex.Message}");
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path));
+            }
+        }
+
+
+
+
+        [Authorize]
+        [HttpGet("souscriptions/{requestId}")]
+        public async Task<IActionResult> ConsulterLaDemande([FromRoute] string requestId)
+        {
+            string _desc_route = "Consulter la demande";
+
+            try
+            {
+
+                t_user dataUser = GetInfoUser();
+
+                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Faire une souscription");
+
+
+                var req = await _dbContext.t_requete_edition
+                    .FirstOrDefaultAsync(r => r.r_requete_id == requestId);
+
+                if (req == null)
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "Requête introuvable", instance: HttpContext.Request.Path));
+
+
+
+                var result = await _ServiceAsaci.ConsulterSouscriptionAsync(requestId);
+
+                if (result == null)
+                    return StatusCode(502, "Aucune réponse reçue de PPGateway.");
+
+
+                if (!Tools.Tools.RetourIsSucces(result.status))
+                    return StatusCode(result.status, GeneraleRetour.BuildProblemResponse(new GeneraleRetour { status = result.status, detail = result.detail }, instance: HttpContext.Request.Path));
+
+                var res_data = JsonConvert.DeserializeObject<SuiviSouscriptionResponse>(result.data);
+
+                if (res_data == null)
+                    return StatusCode(502, "Réponse de succès PPGateway invalide.");
+
+                req.r_statut_asaci = res_data.status;
                 _dbContext.t_requete_edition.Update(req);
 
-           
 
                 return Ok();
             }
-          
+
             catch (Exception ex)
             {
                 _logger.LogError($"[EndPoint {_desc_route}] ===============================>{ex.Message}");
@@ -2757,16 +2891,78 @@ WHERE r.CODEINTE = :codeInte
 
 
 
+        [Authorize]
+        [HttpGet("souscriptions/{requestId}/attestations")]
+        public async Task<IActionResult> ObtenirLesAttestations([FromRoute] string requestId)
+        {
+            string _desc_route = "Obtenir les attestations";
+
+            try
+            {
+
+                t_user dataUser = GetInfoUser();
+
+                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Faire une souscription");
+
+
+                var req = await _dbContext.t_requete_edition
+                    .FirstOrDefaultAsync(r => r.r_requete_id == requestId);
+
+                if (req == null)
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "Requête introuvable", instance: HttpContext.Request.Path));
 
 
 
+                var result = await _ServiceAsaci.ListerLesAttestations(requestId);
+
+                if (result == null)
+                    return StatusCode(502, "Aucune réponse reçue de PPGateway.");
+
+
+                if (!Tools.Tools.RetourIsSucces(result.status))
+                    return StatusCode(result.status, GeneraleRetour.BuildProblemResponse(new GeneraleRetour { status = result.status, detail = result.detail }, instance: HttpContext.Request.Path));
+
+                var res_data = JsonConvert.DeserializeObject<VerificationAttestationResponse>(result.data);
+
+                if (res_data == null)
+                    return StatusCode(502, "Réponse de succès PPGateway invalide.");
+
+                if (res_data.available == true && res_data.certificate_count > 0)
+                {
+                    // Rechercher les lignes dans attestations dans la base de données locale
+
+                    foreach (var certificate in res_data.certificates)
+                    {
+                        var d = await _dbContext.t_requete_edition_ligne
+                     .FirstOrDefaultAsync(r => r.r_id_requete_edition_fk == req.r_id && r.r_numero_immatriculation == certificate.licence_plate);
+
+                      if (!(d == null))
+                        {
+                            d.r_lien_attestation = certificate.download_link;
+                            _dbContext.t_requete_edition_ligne.Update(d);
+
+                        }
+                    
+                    }
 
 
 
+                }
 
+                req.r_statut_asaci = STATUT_SOUSCRIPTION.CLOTURE;
+                _dbContext.t_requete_edition.Update(req);
 
+                _dbContext.SaveChanges();
 
+                return Ok();
+            }
 
+            catch (Exception ex)
+            {
+                _logger.LogError($"[EndPoint {_desc_route}] ===============================>{ex.Message}");
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path));
+            }
+        }
 
 
         [NonAction]

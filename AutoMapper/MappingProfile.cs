@@ -97,6 +97,7 @@ public class MappingProfile : Profile
             .ForMember(d => d.siteId, o => o.MapFrom(s => s.r_site_id_fk))
             .ForMember(d => d.actif, o => o.MapFrom(s => s.r_statut == STATUT_USER.ACTIVE))
             .ForMember(d => d.site, o => o.MapFrom(s => s.r_site))
+            .ForMember(d => d.codeeAtci, o => o.MapFrom(s => s.r_code_eAtci))
             .ForMember(d => d.roleId, o => o.MapFrom(s => (int?)s.r_type))
             .ForMember(d => d.role, o => o.MapFrom(s => s.r_type != null ? Tools.EquivalenceTypeUtilisateur(s.r_type)
             : null));

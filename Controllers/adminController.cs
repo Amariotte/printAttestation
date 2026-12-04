@@ -1448,6 +1448,7 @@ namespace print_attestation.Controllers
 
                 var site = await _dbContext.t_site
                     .AsNoTracking()
+                    .Include(s => s.r_type_site)
                     .FirstOrDefaultAsync(s => s.r_id == id && s.r_is_delete != true);
 
 
@@ -1464,7 +1465,7 @@ namespace print_attestation.Controllers
                 var existingSite = await _dbContext.t_site
                     .AnyAsync(s => s.r_code == _body.code && s.r_is_delete != true && s.r_id != id);
 
-                if (existingSite != null)
+                if (existingSite)
                     return Conflict(GeneraleRetour.BuildProblemResponse(
                         new GeneraleRetour
                         {

@@ -139,8 +139,10 @@ namespace print_attestation.Services
                     httpRequest.Headers.Authorization = new AuthenticationHeaderValue( "Bearer", _paramData.token);
                     httpRequest.Headers.Add( "Idempotency-Key", idempotencyKey);
                     httpRequest.Headers.Accept.Add( new MediaTypeWithQualityHeaderValue("application/json") );
+
                     httpRequest.Content = new StringContent(JsonConvert.SerializeObject(request),Encoding.UTF8, "application/json"
-                    );
+      
+                        );
 
                     // Envoi de la requête
                     using (var response = await _client.SendAsync(httpRequest))
@@ -210,6 +212,107 @@ namespace print_attestation.Services
                 return service;
             }
         }
+
+
+
+        public async Task<GeneraleRetour> ListerLesAttestations(string requestId)
+        {
+            var service = new GeneraleRetour();
+
+            try
+            {
+                string url = $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}/attestations";
+
+                // Création de la requête HTTP
+                using (var httpRequest = new HttpRequestMessage(
+                    HttpMethod.Get, url))
+                {
+                    httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _paramData.token);
+                    httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+                        );
+
+                    // Envoi de la requête
+                    using (var response = await _client.SendAsync(httpRequest))
+                    {
+                        var content = await response.Content.ReadAsStringAsync();
+
+                        service.status = (int)response.StatusCode;
+
+
+                        switch (service.status)
+                        {
+                            // Accès non autorisé
+                            case 401:
+                                service.title = "Accès non autorisé";
+                                service.detail = "Vous n'êtes pas autorisé à effectuer cette opération";
+                                break;
+
+                            // Erreur de validation
+                            case 422:
+                                service.title = "Erreur de validation";
+                                TryExtractApiError(content, out string erreur422);
+                                service.detail = !string.IsNullOrWhiteSpace(erreur422) ? erreur422 : "Les données transmises sont invalides.";
+                                break;
+
+                            // Succès
+                            case 200:
+                            case 201:
+                                service.data = content;
+                                service.title = "Liste des attestations";
+                                service.detail = "La liste des attestations.";
+                                break;
+
+                            // Autres statuts
+                            default:
+                                if (TryExtractApiError(content, out string erreur))
+                                {
+                                    service.title = "Erreur API ASACI";
+                                    service.detail = erreur;
+                                }
+                                else
+                                {
+                                    service.title = "Erreur API ASACI";
+                                    service.detail =
+                                        "Une erreur inattendue est survenue lors du traitement " +
+                                        "de votre demande. Veuillez réessayer ultérieurement.";
+                                }
+
+                                _logger.LogError(
+                                    "Erreur API ASACI : {StatusCode} - {Content}",
+                                    service.status,
+                                    content);
+                                break;
+                        }
+
+                        return service;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la création de la souscription.");
+
+                service.status = 500;
+                service.title = "Erreur interne";
+                service.detail = ex.Message;
+
+                return service;
+            }
+        }
+
+
+
+
+
+
+
+
+
+
+
+
+
 
         private bool TryExtractApiError(string content, out string message)
         {
@@ -284,7 +387,7 @@ namespace print_attestation.Services
 
                 using var httpRequest = new HttpRequestMessage( HttpMethod.Get, url);
 
-                httpRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue( "Bearer",  _paramData.urlGateway);
+                httpRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue( "Bearer",  _paramData.token);
 
                 httpRequest.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
 

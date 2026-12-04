@@ -11,6 +11,8 @@ public class DemandeEditionRequest
     public string date_echeance { get; set; }
 
     public string genre_vehicule { get; set; } = string.Empty;
+    public string charge_utile { get; set; } = string.Empty;
+    public int poids_total_autorise_en_charge { get; set; } = 0;
 
     public string numero_immatriculation { get; set; } = string.Empty;
 
@@ -74,7 +76,7 @@ public class DemandeEditionRequest
 
     public string code_point_vente_compagnie { get; set; } = string.Empty;
 
-    public string denotation_point_vente_compagnie { get; set; } = string.Empty;
+    public string denomination_point_vente_compagnie { get; set; } = string.Empty;
 
     // Contrat et garanties
 
@@ -112,5 +114,5 @@ public class DemandeEditionRequest
 
     public string prime_rc { get; set; } = string.Empty;
 
-    public decimal montant_prime_ttc { get; set; }
+    public int montant_prime_ttc { get; set; }
 }

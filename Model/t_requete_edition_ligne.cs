@@ -10,7 +10,7 @@ namespace print_attestation.Model
       
         public string? r_numero_immatriculation { get; set; }
 
-        public string? r_lien_magic { get; set; }
+        public string? r_payload{ get; set; }
         public string? r_lien_attestation { get; set; }
 
 
