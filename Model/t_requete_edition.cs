@@ -20,6 +20,9 @@ namespace print_attestation.Model
         public string? r_idempotencyKey { get; set; }
         public string? r_requete_id { get; set; }
         public string? r_statut_asaci { get; set; }
+        public string? r_lien_paiement { get; set; }
+        public string? r_ref_paiement { get; set; }
+        public decimal? r_montant_paiement { get; set; }
         public DateTime? r_date_expiration_lien_magic { get; set; }
 
 

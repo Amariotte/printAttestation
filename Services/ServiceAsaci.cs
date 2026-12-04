@@ -237,30 +237,19 @@ namespace print_attestation.Services
                     return service;
                 }
 
-                string url =
-                    $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}";
+                string url = $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}";
 
-                using var httpRequest = new HttpRequestMessage(
-                    HttpMethod.Get, url);
+                using var httpRequest = new HttpRequestMessage( HttpMethod.Get, url);
 
-                httpRequest.Headers.Authorization =
-                    new System.Net.Http.Headers.AuthenticationHeaderValue(
-                        "Bearer",
-                        _paramData.urlGateway);
+                httpRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue( "Bearer",  _paramData.urlGateway);
 
-                httpRequest.Headers.Accept.Add(
-                    new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue(
-                        "application/json"));
+                httpRequest.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
 
-                _logger.LogInformation(
-                    "Consultation de la demande ASACI : {RequestId}",
-                    requestId);
+                _logger.LogInformation( "Consultation de la demande ASACI : {RequestId}",requestId);
 
-                using HttpResponseMessage response =
-                    await _client.SendAsync(httpRequest);
+                using HttpResponseMessage response =await _client.SendAsync(httpRequest);
 
-                string responseBody =
-                    await response.Content.ReadAsStringAsync();
+                string responseBody =await response.Content.ReadAsStringAsync();
 
                 service.status = (int)response.StatusCode;
                 service.data = responseBody;
@@ -268,38 +257,31 @@ namespace print_attestation.Services
                 if (response.IsSuccessStatusCode)
                 {
                     _logger.LogInformation(
-                        "Demande PPGateway consultée avec succès : {RequestId}",
+                        "Demande API ASACI consultée avec succès : {RequestId}",
                         requestId);
 
                     return service;
                 }
 
-                // Traitement des erreurs retournées par PPGateway
+                // Traitement des erreurs retournées par API ASACI
                 try
                 {
-                    var errorResponse =
-                        JsonConvert.DeserializeObject<dynamic>(responseBody);
 
-                    if (errorResponse?.errors != null &&
-                        errorResponse.errors.Count > 0)
+                    if (!response.IsSuccessStatusCode)
                     {
-                        var firstError = errorResponse.errors[0];
-
-                        service.title =
-                            firstError.title?.ToString() ?? "Erreur PPGateway";
-
-                        service.detail =
-                            firstError.detail?.ToString() ?? responseBody;
+                        service.title = "Erreur de validation";
+                        var resultat = JsonConvert.DeserializeObject<GeneraleRetourErreurAsaci>(responseBody);
+                        service.detail = resultat?.errors != null  ? string.Join(" | ",resultat.errors.Select(e => e.detail))  : "Les données de la souscription sont invalides.";
+                        _logger.LogWarning( "Erreur validation API ASACI : {Content}", service.detail );
+                        return service;
                     }
-                    else
-                    {
-                        service.title = "Erreur PPGateway";
-                        service.detail = responseBody;
-                    }
+
+                        service.title = "Retour de la demande consultée";
+                        service.data = responseBody;
                 }
                 catch
                 {
-                    service.title = "Erreur PPGateway";
+                    service.title = "Erreur API ASACI";
                     service.detail = responseBody;
                 }
 
@@ -346,7 +328,7 @@ namespace print_attestation.Services
                 {
                     service.status = 400;
                     service.title = "Identifiant manquant";
-                    service.detail = "Le numéro de demande est obligatoire.";
+                    service.detail = "Le requestId de demande est obligatoire.";
                     return service;
                 }
 
@@ -354,11 +336,7 @@ namespace print_attestation.Services
 
                 using (var request = new HttpRequestMessage(HttpMethod.Post, url))
                 {
-                    request.Headers.Authorization =
-                        new System.Net.Http.Headers.AuthenticationHeaderValue(
-                            "Bearer",
-                            _paramData.token
-                        );
+                    request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue( "Bearer",  _paramData.token);
 
                     request.Headers.Accept.Add(
                         new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json")
@@ -369,7 +347,6 @@ namespace print_attestation.Services
                         string responseBody = await response.Content.ReadAsStringAsync();
 
                         service.status = (int)response.StatusCode;
-                        service.data = responseBody;
 
                         // Vérification du statut métier PPGateway
                         try
@@ -382,13 +359,13 @@ namespace print_attestation.Services
                             {
                                 service.title = "Succès";
                                 service.detail = "Le lien de souscription a été régénéré.";
+                                service.data = responseBody
                             }
                             else
                             {
                                 var erreur = json["errors"]?.FirstOrDefault();
 
-                                service.title = erreur?["title"]?.ToString()
-                                                ?? "Erreur PPGateway";
+                                service.title = erreur?["title"]?.ToString() ?? "Erreur PPGateway";
 
                                 service.detail = erreur?["detail"]?.ToString()
                                                  ?? "Impossible de régénérer le lien.";

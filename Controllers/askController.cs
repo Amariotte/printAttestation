@@ -6,6 +6,7 @@ using AutoMapper.QueryableExtensions;
 using FluentValidation;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -2320,6 +2321,134 @@ namespace print_attestation.Controllers
                 return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path));
             }
         }
+
+
+
+        [Authorize]
+        [HttpGet("souscriptions/{requestId}")]
+        public async Task<IActionResult> RegenererLeLienMagic([FromRoute] string requestId)
+        {
+            string _desc_route = "Faire une souscription";
+
+            try
+            {
+
+                t_user dataUser = GetInfoUser();
+
+                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Faire une souscription");
+
+
+
+              
+                var caracteres = _param_app_settings.immatriculation.charactersToReplace ?? [];
+
+
+                var req = await _dbContext.t_requete_edition
+                    .FirstOrDefaultAsync(r => r.r_requete_id == requestId);
+
+                 if (req == null)
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "Requête introuvable", instance: HttpContext.Request.Path));
+
+               
+             
+                var result = await _ServiceAsaci.RegenererLienSouscriptionAsync(requestId);
+
+                if (result == null)
+                    return StatusCode(502, "Aucune réponse reçue de PPGateway.");
+
+
+                if (!Tools.Tools.RetourIsSucces(result.status))
+                    return StatusCode(result.status, GeneraleRetour.BuildProblemResponse(new GeneraleRetour { status = result.status, detail = result.detail }, instance: HttpContext.Request.Path));
+
+                var res_data = JsonConvert.DeserializeObject<LienDepotResponse>(result.data);
+
+                if (res_data == null || res_data.statut != "0")
+                    return StatusCode(502, "Réponse de succès PPGateway invalide.");
+
+
+                req.r_statut_asaci = res_data.additional_information.status;
+                req.r_date_expiration_lien_magic = (DateTime)res_data.additional_information.magic_link_expires_at;
+                _dbContext.t_requete_edition.Update(req);
+
+           
+
+                return Ok(PaginatedResponse<AttestationResponseDto>.Create(results, total, page, limit));
+            }
+          
+            catch (Exception ex)
+            {
+                _logger.LogError($"[EndPoint {_desc_route}] ===============================>{ex.Message}");
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path));
+            }
+        }
+
+
+        [Authorize]
+        [HttpGet("souscriptions/{requestId}/paiement")]
+        public async Task<IActionResult> ObtenirLeLienDePaiement([FromRoute] string requestId)
+        {
+            string _desc_route = "Obtenir le lien de paiement";
+
+            try
+            {
+
+                t_user dataUser = GetInfoUser();
+
+                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Faire une souscription");
+
+
+                var req = await _dbContext.t_requete_edition
+                    .FirstOrDefaultAsync(r => r.r_requete_id == requestId);
+
+                if (req == null)
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "Requête introuvable", instance: HttpContext.Request.Path));
+
+
+
+                var result = await _ServiceAsaci.OuvrirPaiementAsync(requestId);
+
+                if (result == null)
+                    return StatusCode(502, "Aucune réponse reçue de PPGateway.");
+
+
+                if (!Tools.Tools.RetourIsSucces(result.status))
+                    return StatusCode(result.status, GeneraleRetour.BuildProblemResponse(new GeneraleRetour { status = result.status, detail = result.detail }, instance: HttpContext.Request.Path));
+
+                var res_data = JsonConvert.DeserializeObject<PaymentLinkResponse>(result.data);
+
+                if (res_data == null)
+                    return StatusCode(502, "Réponse de succès PPGateway invalide.");
+
+
+                req.r_lien_paiement = res_data.payment_link;
+                req.r_ref_paiement = res_data.payment_reference;
+                req.r_montant_paiement = res_data.amount;
+                _dbContext.t_requete_edition.Update(req);
+
+
+
+                return Ok(PaginatedResponse<AttestationResponseDto>.Create(results, total, page, limit));
+            }
+
+            catch (Exception ex)
+            {
+                _logger.LogError($"[EndPoint {_desc_route}] ===============================>{ex.Message}");
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path));
+            }
+        }
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
