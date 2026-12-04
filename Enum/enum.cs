@@ -40,6 +40,13 @@ public enum STATUT_JOB
     FAILED = 4
 }
 
+public enum PLATEFORME_MESSAGERIE
+{
+    SMS = 1,
+    EMAIL = 2
+}
+
+
 
 public enum STATUT_DEMANDE_ANNULATION
 {
@@ -49,13 +56,6 @@ public enum STATUT_DEMANDE_ANNULATION
     REJETE = 4,
 }
 
-
-
-public enum PLATEFORME_MESSAGERIE
-{
-    SMS = 1,
-    EMAIL = 2
-}
 
 public enum TYPE_MODELE
 {

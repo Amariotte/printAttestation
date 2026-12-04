@@ -971,6 +971,7 @@ namespace print_attestation.Controllers
                     r_prenom = _body.prenom,
                     r_email = _body.email,
                     r_telephone = _body.telephone,
+                    r_code_eAtci = _body.codeeAtci,
                     r_statut = STATUT_USER.ACTIVE,
                     r_password_change_required = true,
                     r_password = BCrypt.Net.BCrypt.HashPassword(myPass),
@@ -1107,6 +1108,7 @@ namespace print_attestation.Controllers
                 var oldTelephone = UserUpdate.r_telephone;
                 var oldSiteId = UserUpdate.r_site_id_fk;
                 var oldType = UserUpdate.r_type;
+                var oldCodeeAtci = UserUpdate.r_code_eAtci;
 
                 UserUpdate.r_nom = _body.nom;
                 UserUpdate.r_prenom = _body.prenom;
@@ -1114,6 +1116,7 @@ namespace print_attestation.Controllers
                 UserUpdate.r_telephone = _body.telephone;
                 UserUpdate.r_site_id_fk = _body.siteId ?? 0;
                 UserUpdate.r_type = requestedType;
+                UserUpdate.r_code_eAtci = _body.codeeAtci;
 
                 _dbContext.t_user.Update(UserUpdate);
                 await _dbContext.SaveChangesAsync();
@@ -1390,6 +1393,7 @@ namespace print_attestation.Controllers
                 {
                     r_nom = _body.nom,
                     r_code = _body.code,
+                    r_code_eAtci = _body.codeeAtci,
                     r_type_site_id_fk = _body.typeId
                 };
 
@@ -1479,6 +1483,7 @@ namespace print_attestation.Controllers
                 site.r_nom = _body.nom;
                 site.r_code = _body.code;
                 site.r_type_site_id_fk =_body.typeId;
+                site.r_code_eAtci = _body.codeeAtci;
 
                 _dbContext.t_site.Update(site);
                 await _dbContext.SaveChangesAsync();

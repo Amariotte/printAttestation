@@ -610,6 +610,127 @@ namespace print_attestation.Migrations
                     b.ToTable("t_refresh_token");
                 });
 
+            modelBuilder.Entity("print_attestation.Model.t_requete_edition", b =>
+                {
+                    b.Property<int>("r_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("r_id"));
+
+                    b.Property<DateTime?>("r_created_at")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("r_created_by")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("r_date_expiration_lien_magic")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("r_idempotency_key")
+                        .HasColumnType("longtext");
+
+                    b.Property<bool>("r_is_active")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("r_is_delete")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("r_lien_paiement")
+                        .HasColumnType("longtext");
+
+                    b.Property<decimal?>("r_montant_paiement")
+                        .HasColumnType("decimal(65,30)");
+
+                    b.Property<string>("r_num_avenant")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_num_police")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_ref_paiement")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_req")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_request_json")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_requete_id")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_response_json")
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("r_status")
+                        .HasMaxLength(100)
+                        .HasColumnType("int");
+
+                    b.Property<string>("r_statut_asaci")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("r_updated_at")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("r_updated_by")
+                        .HasColumnType("int");
+
+                    b.Property<int>("r_user_editeur_id_fk")
+                        .HasColumnType("int");
+
+                    b.HasKey("r_id");
+
+                    b.HasIndex("r_user_editeur_id_fk");
+
+                    b.ToTable("t_requete_edition");
+                });
+
+            modelBuilder.Entity("print_attestation.Model.t_requete_edition_ligne", b =>
+                {
+                    b.Property<int>("r_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("r_id"));
+
+                    b.Property<DateTime?>("r_created_at")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("r_created_by")
+                        .HasColumnType("int");
+
+                    b.Property<int>("r_id_requete_edition_fk")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("r_is_active")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("r_is_delete")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("r_lien_attestation")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_lien_magic")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_numero_immatriculation")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("r_updated_at")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("r_updated_by")
+                        .HasColumnType("int");
+
+                    b.HasKey("r_id");
+
+                    b.HasIndex("r_id_requete_edition_fk");
+
+                    b.ToTable("t_requete_edition_ligne");
+                });
+
             modelBuilder.Entity("print_attestation.Model.t_session", b =>
                 {
                     b.Property<int>("r_id")
@@ -685,6 +806,10 @@ namespace print_attestation.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
+
+                    b.Property<string>("r_code_eAtci")
+                        .IsRequired()
+                        .HasColumnType("longtext");
 
                     b.Property<DateTime?>("r_created_at")
                         .HasColumnType("datetime(6)");
@@ -1087,6 +1212,28 @@ namespace print_attestation.Migrations
                     b.Navigation("r_user");
                 });
 
+            modelBuilder.Entity("print_attestation.Model.t_requete_edition", b =>
+                {
+                    b.HasOne("print_attestation.Model.t_user", "r_user")
+                        .WithMany()
+                        .HasForeignKey("r_user_editeur_id_fk")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("r_user");
+                });
+
+            modelBuilder.Entity("print_attestation.Model.t_requete_edition_ligne", b =>
+                {
+                    b.HasOne("print_attestation.Model.t_requete_edition", "r_requete_edition")
+                        .WithMany("r_requete_edition_ligne")
+                        .HasForeignKey("r_id_requete_edition_fk")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("r_requete_edition");
+                });
+
             modelBuilder.Entity("print_attestation.Model.t_session", b =>
                 {
                     b.HasOne("print_attestation.Model.t_user", "r_user")
@@ -1151,6 +1298,11 @@ namespace print_attestation.Migrations
             modelBuilder.Entity("print_attestation.Model.t_motif_annulation", b =>
                 {
                     b.Navigation("r_users");
+                });
+
+            modelBuilder.Entity("print_attestation.Model.t_requete_edition", b =>
+                {
+                    b.Navigation("r_requete_edition_ligne");
                 });
 
             modelBuilder.Entity("print_attestation.Model.t_site", b =>

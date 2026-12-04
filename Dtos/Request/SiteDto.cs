@@ -6,6 +6,7 @@ namespace print_attestation.Dtos.Request
     {
         public string? nom { get; set; }
         public string? code { get; set; }
+        public string? codeeAtci { get; set; }
         public int? typeId { get; set; }
     }
 

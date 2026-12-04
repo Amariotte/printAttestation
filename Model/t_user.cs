@@ -56,6 +56,9 @@ namespace print_attestation.Model
         public bool r_password_change_required { get; set; } = true;
 
 
+        public string? r_code_eAtci { get; set; }
+
+
         [Required]
         [ForeignKey(nameof(r_site))]
         public int r_site_id_fk { get; set; }

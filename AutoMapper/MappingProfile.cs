@@ -19,6 +19,7 @@ public class MappingProfile : Profile
         CreateMap<t_site, siteResponseDto>()
          .ForMember(d => d.id, o => o.MapFrom(s => s.r_id))
                   .ForMember(d => d.code, o => o.MapFrom(s => s.r_code))
+                  .ForMember(d => d.codeeAtci, o => o.MapFrom(s => s.r_code_eAtci))
                   .ForMember(d => d.nom, o => o.MapFrom(s => s.r_nom))
 
          .ForMember(d => d.typeSiteId, o => o.MapFrom(s => s.r_type_site_id_fk))

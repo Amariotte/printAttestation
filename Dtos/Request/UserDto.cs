@@ -8,6 +8,7 @@ namespace print_attestation.Dtos.Request
         public string? prenom { get; set; }
         public string? email { get; set; }
         public string? telephone { get; set; }
+        public string? codeeAtci { get; set; }
         public  bool? allSites{ get; set; } = false;
 
         public int? siteId { get; set; }

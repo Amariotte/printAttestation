@@ -7,6 +7,7 @@ namespace print_attestation.Dtos.Request
         public string? numPolice { get; set; }
         public string? codeIntermediaire { get; set; }
         public string? numAvenant { get; set; }
+        public int? userId { get; set; }
     }
 
     public class souscriptionDtoValidator : AbstractValidator<souscriptionDto>

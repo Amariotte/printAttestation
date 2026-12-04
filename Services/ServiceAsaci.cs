@@ -130,27 +130,16 @@ namespace print_attestation.Services
 
             try
             {
-                // Génération de la clé d'idempotence
+                string url = $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/old";
 
                 // Création de la requête HTTP
                 using (var httpRequest = new HttpRequestMessage(
-                    HttpMethod.Post,
-                    "souscriptions/old"))
+                    HttpMethod.Post, url))
                 {
-                    // Bearer Token
                     httpRequest.Headers.Authorization = new AuthenticationHeaderValue( "Bearer", _paramData.token);
-
-                    // Clé d'idempotence
                     httpRequest.Headers.Add( "Idempotency-Key", idempotencyKey);
-
-                    // Accept JSON
                     httpRequest.Headers.Accept.Add( new MediaTypeWithQualityHeaderValue("application/json") );
-
-                    // Corps JSON
-                    httpRequest.Content = new StringContent(
-                        JsonConvert.SerializeObject(request),
-                        Encoding.UTF8,
-                        "application/json"
+                    httpRequest.Content = new StringContent(JsonConvert.SerializeObject(request),Encoding.UTF8, "application/json"
                     );
 
                     // Envoi de la requête
@@ -160,47 +149,51 @@ namespace print_attestation.Services
 
                         service.status = (int)response.StatusCode;
 
-                        // CAS 1 : Erreur HTTP 422
-                        if ((int)response.StatusCode == 422)
+
+                        switch (service.status)
                         {
-                            service.title = "Erreur de validation";
+                            // Accès non autorisé
+                            case 401:
+                                service.title = "Accès non autorisé";
+                                service.detail = "Vous n'êtes pas autorisé à effectuer cette opération";
+                                break;
 
-                            var resultat =
-                                JsonConvert.DeserializeObject<GeneraleRetourErreurAsaci>(content);
+                            // Erreur de validation
+                            case 422:
+                                service.title = "Erreur de validation";
+                                TryExtractApiError(content, out string erreur422);
+                                service.detail = !string.IsNullOrWhiteSpace(erreur422) ? erreur422: "Les données transmises sont invalides.";
+                                break;
 
-                            service.detail = resultat?.errors != null
-                                ? string.Join(" | ",
-                                    resultat.errors.Select(e => e.detail))
-                                : "Les données de la souscription sont invalides.";
+                            // Succès
+                            case 200:
+                            case 201:
+                                service.data = content;
+                                service.title = "Souscription envoyée avec succès";
+                                service.detail = "La demande a été transmise à ASACI.";
+                                break;
 
-                            _logger.LogWarning(
-                                "Erreur validation API ASACI : {Content}",
-                                service.detail
-                            );
+                            // Autres statuts
+                            default:
+                                if (TryExtractApiError(content, out string erreur))
+                                {
+                                    service.title = "Erreur API ASACI";
+                                    service.detail = erreur;
+                                }
+                                else
+                                {
+                                    service.title = "Erreur API ASACI";
+                                    service.detail =
+                                        "Une erreur inattendue est survenue lors du traitement " +
+                                        "de votre demande. Veuillez réessayer ultérieurement.";
+                                }
 
-                            return service;
+                                _logger.LogError(
+                                    "Erreur API ASACI : {StatusCode} - {Content}",
+                                    service.status,
+                                    content);
+                                break;
                         }
-
-                        // CAS 2 : Autres erreurs HTTP
-                        if (!response.IsSuccessStatusCode)
-                        {
-                            service.title = "Erreur API ASACI";
-                            service.detail = content;
-
-                            _logger.LogError(
-                                "Erreur création souscription : {StatusCode} - {Content}",
-                                (int)response.StatusCode,
-                                content
-                            );
-
-                            return service;
-                        }
-
-                    
-                        // CAS 3 : Succès
-                        service.data = content;
-                        service.title = "Souscription envoyée avec succès";
-                        service.detail = "La demande a été transmise à ASACI.";
 
                         return service;
                     }
@@ -208,10 +201,7 @@ namespace print_attestation.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(
-                    ex,
-                    "Erreur lors de la création de la souscription."
-                );
+                _logger.LogError( ex,"Erreur lors de la création de la souscription.");
 
                 service.status = 500;
                 service.title = "Erreur interne";
@@ -221,8 +211,61 @@ namespace print_attestation.Services
             }
         }
 
+        private bool TryExtractApiError(string content, out string message)
+        {
+            message = null;
 
- 
+            if (string.IsNullOrWhiteSpace(content))
+                return false;
+
+            try
+            {
+                JObject json = JObject.Parse(content);
+
+                // 1. Récupération des erreurs dans errors[]
+                JArray errors = json["errors"] as JArray;
+
+                if (errors != null && errors.Count > 0)
+                {
+                    var details = errors
+                        .Select(e => e["detail"]?.ToString())
+                        .Where(d => !string.IsNullOrWhiteSpace(d))
+                        .ToList();
+
+                    if (details.Any())
+                    {
+                        message = string.Join(" | ", details);
+                        return true;
+                    }
+                }
+
+                // 2. Récupération du champ detail
+                message = json["detail"]?.ToString();
+
+                if (!string.IsNullOrWhiteSpace(message))
+                    return true;
+
+                // 3. Récupération du champ message
+                message = json["message"]?.ToString();
+
+                if (!string.IsNullOrWhiteSpace(message))
+                    return true;
+
+                // 4. Récupération du champ title
+                message = json["title"]?.ToString();
+
+                if (!string.IsNullOrWhiteSpace(message))
+                    return true;
+            }
+            catch (JsonException)
+            {
+                // Réponse non JSON
+            }
+
+            message = null;
+            return false;
+        }
+
         public async Task<GeneraleRetour> ConsulterSouscriptionAsync(string requestId)
         {
             var service = new GeneraleRetour();
@@ -359,7 +402,7 @@ namespace print_attestation.Services
                             {
                                 service.title = "Succès";
                                 service.detail = "Le lien de souscription a été régénéré.";
-                                service.data = responseBody
+                                service.data = responseBody;
                             }
                             else
                             {
@@ -652,8 +695,9 @@ namespace print_attestation.Services
 
                         if (response.IsSuccessStatusCode)
                         {
-                            var paiement =
-                                JsonConvert.DeserializeObject<OuvrirPaiementResponse>(
+                            var paiement = 
+                                JsonConvert.DeserializeObject<dynamic>(
+                               // JsonConvert.DeserializeObject<OuvrirPaiementResponse>(
                                     responseBody
                                 );
 
@@ -839,14 +883,14 @@ public async Task<GeneraleRetour> SuivreStatutAsync(string requestId)
                 }
 
                 string url =
-                    $"{_paramData.UrlPPGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}/statut";
+                    $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}/statut";
 
                 using (var request = new HttpRequestMessage(HttpMethod.Get, url))
                 {
                     request.Headers.Authorization =
                         new System.Net.Http.Headers.AuthenticationHeaderValue(
                             "Bearer",
-                            _paramData.TokenPPGateway
+                            _paramData.token
                         );
 
                     request.Headers.Accept.Add(
