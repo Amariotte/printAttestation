@@ -13,6 +13,7 @@ namespace print_attestation.Model
         /// </summary>
         public string? r_num_avenant { get; set; }
         public string? r_num_police { get; set; }
+        public string? r_num_quittance { get; set; }
 
         public string? r_idempotency_key { get; set; }
         public string? r_requete_id { get; set; }

@@ -652,6 +652,9 @@ namespace print_attestation.Migrations
                     b.Property<string>("r_num_police")
                         .HasColumnType("longtext");
 
+                    b.Property<string>("r_num_quittance")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("r_ref_paiement")
                         .HasColumnType("longtext");
 

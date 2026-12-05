@@ -4,9 +4,7 @@ namespace print_attestation.Dtos.Request
 {
     public class souscriptionDto
     {
-        public string? numPolice { get; set; }
-        public string? codeIntermediaire { get; set; }
-        public string? numAvenant { get; set; }
+        public string? numQuittance { get; set; }
         public int? userId { get; set; }
     }
 
@@ -14,14 +12,10 @@ namespace print_attestation.Dtos.Request
     {
         public souscriptionDtoValidator()
         {
-            RuleFor(x => x.numPolice)
-               .NotEmpty().WithMessage("Le numéro de police est obligatoire.");
+            RuleFor(x => x.numQuittance)
+               .NotEmpty().WithMessage("Le numéro de la quittance est obligatoire.");
 
-            RuleFor(x => x.codeIntermediaire)
-                .NotEmpty().WithMessage("Le code de l'intermédiaire est obligatoire.");
-
-            RuleFor(x => x.numAvenant)
-                .NotEmpty().WithMessage("Le numéro d'avenant est obligatoire.");
+        
         }
     }
 }

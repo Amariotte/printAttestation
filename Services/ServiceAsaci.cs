@@ -133,16 +133,12 @@ namespace print_attestation.Services
                 string url = $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/old";
 
                 // Création de la requête HTTP
-                using (var httpRequest = new HttpRequestMessage(
-                    HttpMethod.Post, url))
+                using (var httpRequest = new HttpRequestMessage(HttpMethod.Post, url))
                 {
                     httpRequest.Headers.Authorization = new AuthenticationHeaderValue( "Bearer", _paramData.token);
                     httpRequest.Headers.Add( "Idempotency-Key", idempotencyKey);
                     httpRequest.Headers.Accept.Add( new MediaTypeWithQualityHeaderValue("application/json") );
-
-                    httpRequest.Content = new StringContent(JsonConvert.SerializeObject(request),Encoding.UTF8, "application/json"
-      
-                        );
+                    httpRequest.Content = new StringContent(JsonConvert.SerializeObject(request),Encoding.UTF8, "application/json");
 
                     // Envoi de la requête
                     using (var response = await _client.SendAsync(httpRequest))
@@ -221,16 +217,23 @@ namespace print_attestation.Services
 
             try
             {
+                if (string.IsNullOrWhiteSpace(requestId))
+                {
+                    service.status = 400;
+                    service.title = "Paramètre invalide";
+                    service.detail = "La référence de la demande est obligatoire.";
+                    return service;
+                }
+
                 string url = $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}/attestations";
 
-                // Création de la requête HTTP
-                using (var httpRequest = new HttpRequestMessage(
-                    HttpMethod.Get, url))
+                using (var httpRequest = new HttpRequestMessage(HttpMethod.Get, url))
                 {
-                    httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _paramData.token);
-                    httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                    httpRequest.Headers.Authorization =
+                        new AuthenticationHeaderValue("Bearer", _paramData.token);
 
-                        );
+                    httpRequest.Headers.Accept.Add(
+                        new MediaTypeWithQualityHeaderValue("application/json"));
 
                     // Envoi de la requête
                     using (var response = await _client.SendAsync(httpRequest))
@@ -239,20 +242,23 @@ namespace print_attestation.Services
 
                         service.status = (int)response.StatusCode;
 
-
                         switch (service.status)
                         {
                             // Accès non autorisé
                             case 401:
                                 service.title = "Accès non autorisé";
-                                service.detail = "Vous n'êtes pas autorisé à effectuer cette opération";
+                                service.detail = "Vous n'êtes pas autorisé à effectuer cette opération.";
                                 break;
 
                             // Erreur de validation
                             case 422:
                                 service.title = "Erreur de validation";
+
                                 TryExtractApiError(content, out string erreur422);
-                                service.detail = !string.IsNullOrWhiteSpace(erreur422) ? erreur422 : "Les données transmises sont invalides.";
+
+                                service.detail = !string.IsNullOrWhiteSpace(erreur422)
+                                    ? erreur422
+                                    : "Les données transmises sont invalides.";
                                 break;
 
                             // Succès
@@ -260,7 +266,7 @@ namespace print_attestation.Services
                             case 201:
                                 service.data = content;
                                 service.title = "Liste des attestations";
-                                service.detail = "La liste des attestations.";
+                                service.detail = "La liste des attestations a été récupérée avec succès.";
                                 break;
 
                             // Autres statuts
@@ -289,27 +295,34 @@ namespace print_attestation.Services
                     }
                 }
             }
+            catch (HttpRequestException ex)
+            {
+                _logger.LogError(ex, "Erreur de communication avec l'API ASACI.");
+
+                service.status = 503;
+                service.title = "Service indisponible";
+                service.detail = "Impossible de joindre le serveur ASACI.";
+                return service;
+            }
+            catch (TaskCanceledException ex)
+            {
+                _logger.LogError(ex, "Délai d'attente dépassé lors de l'appel ASACI.");
+
+                service.status = 504;
+                service.title = "Délai d'attente dépassé";
+                service.detail = "Le serveur ASACI n'a pas répondu dans le délai imparti.";
+                return service;
+            }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Erreur lors de la création de la souscription.");
+                _logger.LogError(ex, "Erreur lors de la récupération des attestations.");
 
                 service.status = 500;
                 service.title = "Erreur interne";
-                service.detail = ex.Message;
-
+                service.detail = "Une erreur interne est survenue.";
                 return service;
             }
         }
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -385,74 +398,131 @@ namespace print_attestation.Services
 
                 string url = $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}";
 
-                using var httpRequest = new HttpRequestMessage( HttpMethod.Get, url);
-
-                httpRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue( "Bearer",  _paramData.token);
-
-                httpRequest.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
-
-                _logger.LogInformation( "Consultation de la demande ASACI : {RequestId}",requestId);
-
-                using HttpResponseMessage response =await _client.SendAsync(httpRequest);
-
-                string responseBody =await response.Content.ReadAsStringAsync();
-
-                service.status = (int)response.StatusCode;
-                service.data = responseBody;
-
-                if (response.IsSuccessStatusCode)
+                using (var httpRequest = new HttpRequestMessage(HttpMethod.Get, url))
                 {
+                    httpRequest.Headers.Authorization =
+                        new AuthenticationHeaderValue("Bearer", _paramData.token);
+
+                    httpRequest.Headers.Accept.Add(
+                        new MediaTypeWithQualityHeaderValue("application/json"));
+
                     _logger.LogInformation(
-                        "Demande API ASACI consultée avec succès : {RequestId}",
-                        requestId);
+                        "Consultation de la demande ASACI : {RequestId}", requestId);
 
-                    return service;
-                }
-
-                // Traitement des erreurs retournées par API ASACI
-                try
-                {
-
-                    if (!response.IsSuccessStatusCode)
+                    using (var response = await _client.SendAsync(httpRequest))
                     {
-                        service.title = "Erreur de validation";
-                        var resultat = JsonConvert.DeserializeObject<GeneraleRetourErreurAsaci>(responseBody);
-                        service.detail = resultat?.errors != null  ? string.Join(" | ",resultat.errors.Select(e => e.detail))  : "Les données de la souscription sont invalides.";
-                        _logger.LogWarning( "Erreur validation API ASACI : {Content}", service.detail );
+                        string content = await response.Content.ReadAsStringAsync();
+
+                        service.status = (int)response.StatusCode;
+
+                        switch (service.status)
+                        {
+                            case 200:
+                            case 201:
+                                service.title = "Consultation réussie";
+                                service.detail = "La demande a été consultée avec succès.";
+                                service.data = content;
+
+                                _logger.LogInformation(
+                                    "Demande ASACI consultée avec succès : {RequestId}",
+                                    requestId);
+                                break;
+
+                            case 400:
+                                service.title = "Requête invalide";
+                                TryExtractApiError(content, out string erreur400);
+                                service.detail = !string.IsNullOrWhiteSpace(erreur400)
+                                    ? erreur400
+                                    : "Les paramètres transmis sont invalides.";
+                                break;
+
+                            case 401:
+                                service.title = "Accès non autorisé";
+                                service.detail = "Votre authentification auprès de PPGateway a échoué.";
+                                break;
+
+                            case 403:
+                                service.title = "Accès interdit";
+                                service.detail = "Vous n'êtes pas autorisé à consulter cette demande.";
+                                break;
+
+                            case 404:
+                                service.title = "Demande introuvable";
+                                service.detail = "Aucune souscription ne correspond à cet identifiant.";
+                                break;
+
+                            case 422:
+                                service.title = "Erreur de validation";
+
+                                TryExtractApiError(content, out string erreur422);
+
+                                service.detail = !string.IsNullOrWhiteSpace(erreur422)
+                                    ? erreur422
+                                    : "Les données de la demande sont invalides.";
+                                break;
+
+                            case 429:
+                                service.title = "Trop de requêtes";
+                                service.detail = "Le nombre de requêtes autorisées a été dépassé. Veuillez réessayer plus tard.";
+                                break;
+
+                            case 500:
+                            case 502:
+                            case 503:
+                                service.title = "Erreur serveur ASACI";
+                                service.detail = "Le serveur PPGateway rencontre actuellement un problème.";
+                                break;
+
+                            default:
+                                service.title = "Erreur API ASACI";
+
+                                TryExtractApiError(content, out string erreur);
+
+                                service.detail = !string.IsNullOrWhiteSpace(erreur)
+                                    ? erreur
+                                    : "Une erreur inattendue est survenue lors de la consultation.";
+                                break;
+                        }
+
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            _logger.LogWarning(
+                                "Erreur consultation ASACI : {RequestId} - {StatusCode} - {Content}",
+                                requestId,
+                                service.status,
+                                content);
+                        }
+
                         return service;
                     }
-
-                        service.title = "Retour de la demande consultée";
-                        service.data = responseBody;
                 }
-                catch
-                {
-                    service.title = "Erreur API ASACI";
-                    service.detail = responseBody;
-                }
-
-                _logger.LogWarning(
-                    "Erreur consultation PPGateway : {RequestId} - {Detail}",
-                    requestId,
-                    service.detail);
-
-                return service;
             }
             catch (TaskCanceledException ex)
             {
                 _logger.LogError(ex,
-                    "Timeout consultation demande PPGateway");
+                    "Timeout consultation demande ASACI : {RequestId}", requestId);
 
                 service.status = 504;
                 service.title = "Gateway Timeout";
-                service.detail = "Le serveur PPGateway ne répond pas.";
+                service.detail = "Le serveur ne répond pas.";
+
+                return service;
+            }
+            catch (HttpRequestException ex)
+            {
+                _logger.LogError(ex,
+                    "Erreur communication ASACI : {RequestId}", requestId);
+
+                service.status = 502;
+                service.title = "Erreur de communication";
+                service.detail = "Impossible de communiquer avec le serveur ASACI.";
 
                 return service;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex,
-                    "Erreur consultation demande PPGateway");
+                    "Erreur consultation demande ASACI : {RequestId}", requestId);
 
                 service.status = 500;
                 service.title = "Erreur système";
@@ -461,7 +531,6 @@ namespace print_attestation.Services
                 return service;
             }
         }
-
 
 
         public async Task<GeneraleRetour> RegenererLienSouscriptionAsync(string requestId)
@@ -482,68 +551,151 @@ namespace print_attestation.Services
 
                 using (var request = new HttpRequestMessage(HttpMethod.Post, url))
                 {
-                    request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue( "Bearer",  _paramData.token);
+                    request.Headers.Authorization =
+                        new AuthenticationHeaderValue("Bearer", _paramData.token);
 
                     request.Headers.Accept.Add(
-                        new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json")
-                    );
+                        new MediaTypeWithQualityHeaderValue("application/json"));
+
+                    _logger.LogInformation(
+                        "Régénération du lien de souscription : {RequestId}", requestId);
 
                     using (var response = await _client.SendAsync(request))
                     {
-                        string responseBody = await response.Content.ReadAsStringAsync();
+                        string content = await response.Content.ReadAsStringAsync();
 
                         service.status = (int)response.StatusCode;
 
-                        // Vérification du statut métier PPGateway
-                        try
+                        switch (service.status)
                         {
-                            var json = Newtonsoft.Json.Linq.JObject.Parse(responseBody);
+                            case 200:
+                            case 201:
+                                try
+                                {
+                                    var json = JObject.Parse(content);
+                                    string statut = json["statut"]?.ToString();
 
-                            string statut = json["statut"]?.ToString();
+                                    if (statut == "0")
+                                    {
+                                        service.title = "Succès";
+                                        service.detail = "Le lien de souscription a été régénéré.";
+                                        service.data = content;
+                                    }
+                                    else
+                                    {
+                                        var erreur = json["errors"]?.FirstOrDefault();
 
-                            if (statut == "0")
-                            {
-                                service.title = "Succès";
-                                service.detail = "Le lien de souscription a été régénéré.";
-                                service.data = responseBody;
-                            }
-                            else
-                            {
-                                var erreur = json["errors"]?.FirstOrDefault();
+                                        service.title = erreur?["title"]?.ToString()
+                                            ?? "Erreur PPGateway";
 
-                                service.title = erreur?["title"]?.ToString() ?? "Erreur PPGateway";
+                                        service.detail = erreur?["detail"]?.ToString()
+                                            ?? "Impossible de régénérer le lien.";
+                                    }
+                                }
+                                catch (JsonException)
+                                {
+                                    service.title = "Réponse invalide";
+                                    service.detail = "Le format de la réponse PPGateway est invalide.";
+                                }
+                                break;
 
-                                service.detail = erreur?["detail"]?.ToString()
-                                                 ?? "Impossible de régénérer le lien.";
-                            }
+                            case 400:
+                                service.title = "Requête invalide";
+                                TryExtractApiError(content, out string erreur400);
+                                service.detail = !string.IsNullOrWhiteSpace(erreur400)
+                                    ? erreur400
+                                    : "Les paramètres transmis sont invalides.";
+                                break;
+
+                            case 401:
+                                service.title = "Accès non autorisé";
+                                service.detail = "Votre authentification auprès de PPGateway a échoué.";
+                                break;
+
+                            case 403:
+                                service.title = "Accès interdit";
+                                service.detail = "Vous n'êtes pas autorisé à régénérer ce lien.";
+                                break;
+
+                            case 404:
+                                service.title = "Demande introuvable";
+                                service.detail = "Aucune souscription ne correspond à cet identifiant.";
+                                break;
+
+                            case 422:
+                                service.title = "Erreur de validation";
+                                TryExtractApiError(content, out string erreur422);
+                                service.detail = !string.IsNullOrWhiteSpace(erreur422)
+                                    ? erreur422
+                                    : "Impossible de régénérer le lien avec les informations fournies.";
+                                break;
+
+                            case 429:
+                                service.title = "Trop de requêtes";
+                                service.detail = "Veuillez patienter avant de renouveler votre demande.";
+                                break;
+
+                            case 500:
+                            case 502:
+                            case 503:
+                                service.title = "Erreur serveur PPGateway";
+                                service.detail = "Le serveur rencontre actuellement un problème.";
+                                break;
+
+                            default:
+                                service.title = "Erreur API PPGateway";
+                                TryExtractApiError(content, out string erreur);
+
+                                service.detail = !string.IsNullOrWhiteSpace(erreur)
+                                    ? erreur
+                                    : "Une erreur inattendue est survenue lors de la régénération du lien.";
+                                break;
                         }
-                        catch
+
+                        if (!response.IsSuccessStatusCode)
                         {
-                            service.title = response.IsSuccessStatusCode
-                                ? "Réponse reçue"
-                                : "Erreur API";
-
-                            service.detail = responseBody;
+                            _logger.LogWarning(
+                                "Erreur régénération lien PPGateway : {RequestId} - {StatusCode} - {Content}",
+                                requestId,
+                                service.status,
+                                content);
                         }
+
+                        return service;
                     }
                 }
             }
-            catch (TaskCanceledException)
+            catch (TaskCanceledException ex)
             {
+                _logger.LogError(ex,
+                    "Timeout régénération lien PPGateway : {RequestId}", requestId);
+
                 service.status = 504;
-                service.title = "Timeout";
+                service.title = "Gateway Timeout";
                 service.detail = "Le serveur PPGateway ne répond pas dans le délai imparti.";
+                return service;
+            }
+            catch (HttpRequestException ex)
+            {
+                _logger.LogError(ex,
+                    "Erreur communication PPGateway : {RequestId}", requestId);
+
+                service.status = 502;
+                service.title = "Erreur de communication";
+                service.detail = "Impossible de communiquer avec le serveur PPGateway.";
+                return service;
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex,
+                    "Erreur régénération lien PPGateway : {RequestId}", requestId);
+
                 service.status = 500;
                 service.title = "Erreur interne";
-                service.detail = ex.Message;
+                service.detail = "Une erreur interne est survenue lors de la régénération du lien.";
+                return service;
             }
-
-            return service;
         }
-
 
 
         public async Task<GeneraleRetour> ListerAttestationsAsync(string requestId)
@@ -565,69 +717,146 @@ namespace print_attestation.Services
                 using (var request = new HttpRequestMessage(HttpMethod.Get, url))
                 {
                     request.Headers.Authorization =
-                        new System.Net.Http.Headers.AuthenticationHeaderValue(
-                            "Bearer",
-                            _paramData.token
-                        );
+                        new AuthenticationHeaderValue("Bearer", _paramData.token);
 
                     request.Headers.Accept.Add(
-                        new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json")
-                    );
+                        new MediaTypeWithQualityHeaderValue("application/json"));
+
+                    _logger.LogInformation(
+                        "Récupération des attestations ASACI : {RequestId}", requestId);
 
                     using (var response = await _client.SendAsync(request))
                     {
-                        string responseBody = await response.Content.ReadAsStringAsync();
+                        string content = await response.Content.ReadAsStringAsync();
 
                         service.status = (int)response.StatusCode;
-                        service.data = responseBody;
 
-                        var json = Newtonsoft.Json.Linq.JObject.Parse(responseBody);
-
-                        if (response.IsSuccessStatusCode)
+                        switch (service.status)
                         {
-                            service.title = "Succès";
+                            case 200:
+                            case 201:
+                                try
+                                {
+                                    var json = JObject.Parse(content);
 
-                            bool available = json["available"]?.Value<bool>() ?? false;
+                                    bool available = json["available"]?.Value<bool>() ?? false;
 
-                            service.detail = available
-                                ? "Les attestations sont disponibles."
-                                : "Aucune attestation n'a encore été éditée.";
+                                    service.title = "Succès";
+                                    service.detail = available
+                                        ? "Les attestations sont disponibles."
+                                        : "Aucune attestation n'a encore été éditée.";
+
+                                    service.data = content;
+
+                                    _logger.LogInformation(
+                                        "Attestations récupérées pour la demande : {RequestId}",
+                                        requestId);
+                                }
+                                catch (JsonException)
+                                {
+                                    service.title = "Réponse invalide";
+                                    service.detail = "Le format de la réponse API ASACI est invalide.";
+                                    service.data = content;
+                                }
+                                break;
+
+                            case 400:
+                                service.title = "Requête invalide";
+                                TryExtractApiError(content, out string erreur400);
+                                service.detail = !string.IsNullOrWhiteSpace(erreur400)
+                                    ? erreur400
+                                    : "Les paramètres transmis sont invalides.";
+                                break;
+
+                            case 401:
+                                service.title = "Accès non autorisé";
+                                service.detail = "Votre authentification auprès de PPGateway a échoué.";
+                                break;
+
+                            case 403:
+                                service.title = "Accès interdit";
+                                service.detail = "Vous n'êtes pas autorisé à consulter ces attestations.";
+                                break;
+
+                            case 404:
+                                service.title = "Demande introuvable";
+                                service.detail = "Aucune souscription ne correspond à cet identifiant.";
+                                break;
+
+                            case 422:
+                                service.title = "Erreur de validation";
+                                TryExtractApiError(content, out string erreur422);
+                                service.detail = !string.IsNullOrWhiteSpace(erreur422)
+                                    ? erreur422
+                                    : "Impossible de récupérer les attestations avec les informations fournies.";
+                                break;
+
+                            case 429:
+                                service.title = "Trop de requêtes";
+                                service.detail = "Veuillez patienter avant de renouveler votre demande.";
+                                break;
+
+                            case 500:
+                            case 502:
+                            case 503:
+                                service.title = "Erreur serveur PPGateway";
+                                service.detail = "Le serveur PPGateway rencontre actuellement un problème.";
+                                break;
+
+                            default:
+                                service.title = "Erreur API PPGateway";
+                                TryExtractApiError(content, out string erreur);
+
+                                service.detail = !string.IsNullOrWhiteSpace(erreur)
+                                    ? erreur
+                                    : "Une erreur inattendue est survenue lors de la récupération des attestations.";
+                                break;
                         }
-                        else
+
+                        if (!response.IsSuccessStatusCode)
                         {
-                            var erreur = json["errors"]?.FirstOrDefault();
-
-                            service.title = erreur?["title"]?.ToString()
-                                            ?? "Erreur PPGateway";
-
-                            service.detail = erreur?["detail"]?.ToString()
-                                             ?? "Impossible de récupérer les attestations.";
+                            _logger.LogWarning(
+                                "Erreur récupération attestations : {RequestId} - {StatusCode} - {Content}",
+                                requestId,
+                                service.status,
+                                content);
                         }
+
+                        return service;
                     }
                 }
             }
-            catch (TaskCanceledException)
+            catch (TaskCanceledException ex)
             {
+                _logger.LogError(ex,
+                    "Timeout récupération attestations : {RequestId}", requestId);
+
                 service.status = 504;
-                service.title = "Timeout";
+                service.title = "Gateway Timeout";
                 service.detail = "Le serveur PPGateway ne répond pas dans le délai imparti.";
+                return service;
             }
-            catch (Newtonsoft.Json.JsonException ex)
+            catch (HttpRequestException ex)
             {
+                _logger.LogError(ex,
+                    "Erreur communication PPGateway : {RequestId}", requestId);
+
                 service.status = 502;
-                service.title = "Réponse invalide";
-                service.detail = "La réponse reçue de PPGateway n'est pas un JSON valide : " + ex.Message;
+                service.title = "Erreur de communication";
+                service.detail = "Impossible de communiquer avec le serveur PPGateway.";
+                return service;
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex,
+                    "Erreur récupération attestations : {RequestId}", requestId);
+
                 service.status = 500;
                 service.title = "Erreur interne";
-                service.detail = ex.Message;
+                service.detail = "Une erreur interne est survenue lors de la récupération des attestations.";
+                return service;
             }
-
-            return service;
         }
-
 
         public async Task<GeneraleRetour> ControlerPrimeAsync(string requestId, ControlePrimeRequest parametres = null)
         {

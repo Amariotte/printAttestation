@@ -5,15 +5,12 @@ using AutoMapper;
 using AutoMapper.QueryableExtensions;
 using Azure;
 using FluentValidation;
-using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Newtonsoft.Json;
 using OracleApi.Services;
-using Org.BouncyCastle.Ocsp;
 using print_attestation.ContextDb;
 using print_attestation.Dtos;
 using print_attestation.Dtos.AsaciDto.Request;
@@ -21,7 +18,6 @@ using print_attestation.Dtos.AsaciDto.Response;
 using print_attestation.Dtos.General;
 using print_attestation.Dtos.Request;
 using print_attestation.Dtos.Response;
-using print_attestation.Dtos.Souscriptions;
 using print_attestation.Enum;
 using print_attestation.Model;
 using print_attestation.ScopeAttribute;
@@ -31,7 +27,6 @@ using QuestPDF;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
-using static QuestPDF.Helpers.Colors;
 
 
 
@@ -336,7 +331,7 @@ namespace print_attestation.Controllers
                 return StatusCode(403, GeneraleRetour.BuildForbid(instance: HttpContext.Request.Path, detail: "Accès refusé"));
 
 
-           var jobsDto = _mapper.Map<jobReponseDto>(jobRec);
+            var jobsDto = _mapper.Map<jobReponseDto>(jobRec);
 
             return Ok(jobsDto);
         }
@@ -1032,8 +1027,8 @@ namespace print_attestation.Controllers
                 {
                     var row = rows[i];
 
-                     string codeType = row["CODTYPIN"]?.ToString();
-                     string libelleType = row["LIBTYPIN"]?.ToString();
+                    string codeType = row["CODTYPIN"]?.ToString();
+                    string libelleType = row["LIBTYPIN"]?.ToString();
 
                     if (row.ContainsKey("LIBTYPIN") && libelleType != null)
                     {
@@ -1174,18 +1169,18 @@ namespace print_attestation.Controllers
                 if (motif.r_file_atd_required == true)
                 {
 
-                var fileExists = body.files != null &&
-                                 body.files.Any(f => f.typeId.HasValue && f.typeId.Value == (int)TYPE_FICHIER.PREUVE_DEMANDE_ATD);
+                    var fileExists = body.files != null &&
+                                     body.files.Any(f => f.typeId.HasValue && f.typeId.Value == (int)TYPE_FICHIER.PREUVE_DEMANDE_ATD);
 
-                if (!fileExists)
-                {
-                    return BadRequest(
-                        GeneraleRetour.BuildBadRequest(
-                            detail: $"L' attestation digitale est requis pour le motif d'annulation '{motif.r_libelle}'",
-                            instance: HttpContext.Request.Path
-                        )
-                    );
-                }
+                    if (!fileExists)
+                    {
+                        return BadRequest(
+                            GeneraleRetour.BuildBadRequest(
+                                detail: $"L' attestation digitale est requis pour le motif d'annulation '{motif.r_libelle}'",
+                                instance: HttpContext.Request.Path
+                            )
+                        );
+                    }
                 }
 
 
@@ -1274,51 +1269,51 @@ namespace print_attestation.Controllers
                 var fichiers = new List<t_demande_annulation_fichier>();
 
 
-                    if (body.files != null && body.files.Count > 0)
+                if (body.files != null && body.files.Count > 0)
+                {
+                    foreach (var fileCurrent in body.files)
                     {
-                        foreach (var fileCurrent in body.files)
-                        {
-                            var file = fileCurrent.file;
-                            if (file == null || file.Length == 0)
-                                continue;
+                        var file = fileCurrent.file;
+                        if (file == null || file.Length == 0)
+                            continue;
 
-                            // Si le type est envoyé en tant qu'entier (typeId), utiliser sa valeur; sinon fallback
-                            TYPE_FICHIER typeFichier;
-                            if (fileCurrent.typeId.HasValue && fileCurrent.typeId.Value > 0)
+                        // Si le type est envoyé en tant qu'entier (typeId), utiliser sa valeur; sinon fallback
+                        TYPE_FICHIER typeFichier;
+                        if (fileCurrent.typeId.HasValue && fileCurrent.typeId.Value > 0)
+                        {
+                            try
                             {
-                                try
-                                {
-                                    typeFichier = (TYPE_FICHIER)fileCurrent.typeId.Value;
-                                }
-                                catch
-                                {
-                                    typeFichier = TYPE_FICHIER.PREUVE_DEMANDE_OTHER;
-                                }
+                                typeFichier = (TYPE_FICHIER)fileCurrent.typeId.Value;
                             }
-                            else
+                            catch
                             {
                                 typeFichier = TYPE_FICHIER.PREUVE_DEMANDE_OTHER;
                             }
-
-                            var extension = Path.GetExtension(file.FileName);
-                            var safeName = $"{Guid.NewGuid():N}{extension}";
-                            var filePath = Path.Combine(uploadFolder, safeName);
-
-                            await using var stream = new FileStream(filePath, FileMode.Create);
-                            await file.CopyToAsync(stream);
-
-                            fichiers.Add(new t_demande_annulation_fichier
-                            {
-                                r_demande_annulation_id_fk = demande.r_id,
-                                r_nom_fichier = file.FileName,
-                                r_nom_fichier_save = safeName,
-                                r_type = typeFichier,
-                                r_created_by = user.r_id,
-                                r_created_at = DateTime.UtcNow
-                            });
                         }
+                        else
+                        {
+                            typeFichier = TYPE_FICHIER.PREUVE_DEMANDE_OTHER;
+                        }
+
+                        var extension = Path.GetExtension(file.FileName);
+                        var safeName = $"{Guid.NewGuid():N}{extension}";
+                        var filePath = Path.Combine(uploadFolder, safeName);
+
+                        await using var stream = new FileStream(filePath, FileMode.Create);
+                        await file.CopyToAsync(stream);
+
+                        fichiers.Add(new t_demande_annulation_fichier
+                        {
+                            r_demande_annulation_id_fk = demande.r_id,
+                            r_nom_fichier = file.FileName,
+                            r_nom_fichier_save = safeName,
+                            r_type = typeFichier,
+                            r_created_by = user.r_id,
+                            r_created_at = DateTime.UtcNow
+                        });
                     }
-                
+                }
+
 
 
 
@@ -1514,7 +1509,7 @@ namespace print_attestation.Controllers
                 _dbContext.t_demande_annulation.Update(demande);
                 await _dbContext.SaveChangesAsync();
 
-       
+
                 var updatedDto = await _dbContext.t_demande_annulation
                     .Where(d => d.r_id == demande.r_id)
                     .ProjectTo<demandeAnnulationResponseDto>(_mapper.ConfigurationProvider)
@@ -1909,74 +1904,205 @@ namespace print_attestation.Controllers
 
         /// GENERATION D'ATTESTATION
 
+
         [Authorize]
         [HttpGet("polices")]
-        public async Task<IActionResult> GetPolices([FromQuery] long? numPolice, [FromQuery] string? codeIntermediaire)
+        public async Task<IActionResult> GetPolices([FromQuery] long? numPolice, [FromQuery] string? codeIntermediaire, [FromQuery] int page = 1, [FromQuery] int limit = 100, [FromQuery] DateTime? dateDebut = null, [FromQuery] DateTime? dateFin = null)
         {
+
+            string descRoute = $"Liste des polices (page {page}, limit {limit})";
+
             try
             {
-
                 t_user dataUser = GetInfoUser();
 
+                // Validation pagination
+                if (page < 1) page = 1;
+                if (limit < 1) limit = 100;
 
-                string sql = @"SELECT p.CODEINTE,p.NUMEPOLI,p.AVENMODI, p.CODECATE, p.DATEEFFE, p.DATEECHE, a.ADRASSAR,q.PRIMNETT FROM POLICE p
-            LEFT JOIN ASSURE a ON p.CODEASSU = a.CODEASSU
-            LEFT JOIN QUITTANCE q ON q.NUMEPOLI = p.NUMEPOLI
-                AND q.CODEINTE = p.CODEINTE AND q.NUMEAVEN = p.AVENMODI
-            WHERE 1 = 1";
+                descRoute = $"Liste des polices (page {page}, limit {limit})";
+
+                int offset = (page - 1) * limit;
+                int maxRow = offset + limit;
+
+                // Restriction selon les habilitations
+                if (User.HasScope(Scopes.utilisateur) ||
+                    User.HasScope(Scopes.responsable_intermediaire) ||
+                    User.HasScope(Scopes.bureau_direct))
+                {
+                    codeIntermediaire = dataUser.r_site?.r_code;
+
+                    if (string.IsNullOrWhiteSpace(codeIntermediaire))
+                        return Forbid();
+                }
+
+                // Construction des conditions
+                string whereSql = " WHERE p.CODECATE LIKE '4%' AND q.CODTYPQU = 'C' AND q.NUMEQUIT > 0  ";
 
                 var parameters = new Dictionary<string, object>();
 
                 if (numPolice.HasValue)
                 {
-                    sql += " AND p.NUMEPOLI = :numPolice";
+                    whereSql += " AND p.NUMEPOLI = :numPolice";
                     parameters.Add(":numPolice", numPolice.Value);
                 }
 
-
-                if (User.HasScope(Scopes.utilisateur) || User.HasScope(Scopes.responsable_intermediaire) || User.HasScope(Scopes.bureau_direct)) // Uniquement le site de l'utilisateur connecté
-                {
-                    string codeInte = dataUser.r_site != null ? dataUser.r_site.r_code : string.Empty;
-                    codeIntermediaire = codeInte;
-                }
-
-
-
                 if (!string.IsNullOrWhiteSpace(codeIntermediaire))
                 {
-                   sql += " AND p.CODEINTE = :codeIntermediaire";
+                    whereSql += " AND p.CODEINTE = :codeIntermediaire";
                     parameters.Add(":codeIntermediaire", codeIntermediaire);
                 }
 
-                sql += " ORDER BY p.NUMEPOLI DESC";
 
-                var result = await _oracleService.ExecuteQueryAsync(
-                    sql,
-                    parameters
-                );
-
-                if (result == null || !result.Any())
+                if (dateDebut.HasValue)
                 {
-                    return NotFound(new { message = "Aucune police trouvée."});
+                    whereSql += " AND q.CREE__LE >= :dateDebut";
+                    parameters.Add(":dateDebut", dateDebut.Value.Date);
                 }
 
-                return Ok(result);
+                if (dateFin.HasValue)
+                {
+                    whereSql += " AND q.CREE__LE < :dateFin";
+                    parameters.Add(":dateFin", dateFin.Value.Date.AddDays(1));
+                }
+
+                if (dateDebut.HasValue && dateFin.HasValue &&
+                    dateDebut.Value.Date > dateFin.Value.Date)
+                {
+                    return BadRequest(GeneraleRetour.BuildBadRequest(detail: "La date de début ne peut pas être supérieure à la date de fin.", instance: HttpContext.Request.Path));
+                 }
+
+
+                // Requête de comptage
+                string sqlCount = @"
+            SELECT COUNT(*) AS NB
+            FROM POLICE p
+            LEFT JOIN ASSURE a ON p.CODEASSU = a.CODEASSU
+            LEFT JOIN QUITTANCE q
+                ON q.NUMEPOLI = p.NUMEPOLI
+                AND q.CODEINTE = p.CODEINTE
+                AND q.NUMEAVEN = p.AVENMODI
+            " + whereSql;
+
+                // Requête paginée Oracle
+                string sql = @"
+            SELECT *
+            FROM (
+                SELECT t.*, ROWNUM rn
+                FROM (
+                    SELECT
+                        p.CODEINTE,
+                        p.NUMEPOLI,
+                        p.AVENMODI,
+                        p.CODECATE,
+                        p.DATEEFFE,
+                        p.DATEECHE,
+                        a.ADRASSAR,
+                        q.PRIMNETT,
+                        q.PRIMTOTA,
+                        q.NUMEQUIT,
+                        a.RAISSOCI,
+                        q.CREE__LE,
+                        i.RAISOCIN
+                    FROM POLICE p
+                    LEFT JOIN ASSURE a
+                        ON p.CODEASSU = a.CODEASSU
+                    LEFT JOIN QUITTANCE q
+                        ON q.NUMEPOLI = p.NUMEPOLI
+                        AND q.CODEINTE = p.CODEINTE
+                        AND q.NUMEAVEN = p.AVENMODI
+                    LEFT JOIN INTERMEDIAIRE i
+                        ON p.CODEINTE = i.CODEINTE
+                    " + whereSql + @"
+                   ORDER BY q.CREE__LE DESC NULLS LAST, p.NUMEPOLI DESC
+                ) t
+                WHERE ROWNUM <= :maxRow
+            )
+            WHERE rn > :offset";
+
+                // Paramètres COUNT
+                var countParameters = new Dictionary<string, object>(parameters);
+
+                // Paramètres pagination
+                var queryParameters = new Dictionary<string, object>(parameters)
+        {
+            { ":offset", offset },
+            { ":maxRow", maxRow }
+        };
+
+                // Exécution COUNT
+                var rowsCount = await _oracleService.ExecuteQueryAsync(
+                    sqlCount,
+                    countParameters
+                );
+
+                int total = 0;
+
+                if (rowsCount.Any())
+                {
+                    var totalValue = rowsCount.FirstOrDefault()?["NB"];
+
+                    if (totalValue != null)
+                        total = Convert.ToInt32(totalValue);
+                }
+
+                if (total == 0)
+                {
+                    return NotFound(new
+                    {
+                        message = "Aucune police trouvée."
+                    });
+                }
+
+                // Exécution requête paginée
+                var rows = await _oracleService.ExecuteQueryAsync(
+                    sql,
+                    queryParameters
+                );
+
+                // Mapping DTO
+                var results = rows.Select(row => new PoliceResponseDto
+                {
+                    numPolice = row.ContainsKey("NUMEPOLI") ? row["NUMEPOLI"]?.ToString() : null,
+                    dateEffet = row.ContainsKey("DATEEFFE") ? row["DATEEFFE"] as DateTime? : null,
+                    dateEcheance = row.ContainsKey("DATEECHE") ? row["DATEECHE"] as DateTime? : null,
+                    dateCreation = row.ContainsKey("CREE__LE") ? row["CREE__LE"] as DateTime? : null,
+                    numQuittance = row.ContainsKey("NUMEQUIT") ? row["NUMEQUIT"]?.ToString() : null,
+                    primeNette = row.ContainsKey("PRIMNETT") && row["PRIMNETT"] != null ? Convert.ToDecimal(row["PRIMNETT"]) : null,
+                    primeTotale = row.ContainsKey("PRIMTOTA") && row["PRIMTOTA"] != null ? Convert.ToDecimal(row["PRIMTOTA"]) : null,
+                    nomAssure = row.ContainsKey("RAISSOCI") ? row["RAISSOCI"]?.ToString() : null,
+                    numAvenant = row.ContainsKey("AVENMODI") ? row["AVENMODI"]?.ToString() : null,
+                    nomIntermediaire = row.ContainsKey("RAISOCIN") ? row["RAISOCIN"]?.ToString() : null,
+                    codeIntermediaire = row.ContainsKey("CODEINTE") ? row["CODEINTE"]?.ToString() : null
+
+                }).ToList();
+
+                return Ok(
+                    PaginatedResponse<PoliceResponseDto>.Create(
+                        results,
+                        total,
+                        page,
+                        limit
+                    )
+                );
             }
             catch (OracleNetworkException ex)
             {
-                return StatusCode(503, new
-                {
-                    message = "Impossible de joindre le serveur Oracle.",
-                    detail = ex.Message
-                });
+                _logger.LogError(ex, "[EndPoint {Route}] Oracle indisponible", descRoute);
+                return StatusCode(503, GeneraleRetour.BuildProblemResponse(
+                    new GeneraleRetour
+                    {
+                        status = 503,
+                        detail = "Le service est temporairement indisponible. Veuillez réessayer dans quelques instants."
+                    },
+                    instance: HttpContext.Request.Path));
+
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new
-                {
-                    message = "Une erreur est survenue lors de la récupération des polices.",
-                    detail = ex.Message
-                });
+                _logger.LogError(ex, "[EndPoint {Route}] Erreur lors de la récupération des polices.", descRoute);
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(detail: "Une erreur est survenue lors de la récupération des polices.", instance: HttpContext.Request.Path));
+
             }
         }
 
@@ -1984,169 +2110,309 @@ namespace print_attestation.Controllers
 
 
         [Authorize]
-        [HttpPost("souscriptions")]
-        public async Task<IActionResult> FaireUneSouscription([FromBody] souscriptionDto body)
+        [HttpGet("polices/{numQuittance}")]
+        public async Task<IActionResult> GetDetailQuittance([FromRoute] string numQuittance)
         {
-            string descRoute = "Faire une souscription";
 
+            string descRoute = $"Détail de la police";
             try
             {
-                // =====================================================
-                // 1. UTILISATEUR CONNECTÉ ET TRAÇABILITÉ
-                // =====================================================
-
                 t_user dataUser = GetInfoUser();
 
-                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: "Faire une souscription");
-
-                if (body == null)
+                if (string.IsNullOrWhiteSpace(numQuittance))
                 {
-                    return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Les informations de souscription sont obligatoires", instance: HttpContext.Request.Path));
+                    return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Le numéro de quittance est obligatoire.", instance: HttpContext.Request.Path));
                 }
 
-                if (string.IsNullOrWhiteSpace(body.numPolice))
-                {
-                    return BadRequest(
-                        GeneraleRetour.BuildBadRequest(
-                            detail: "Le numéro de police est obligatoire",
-                            instance: HttpContext.Request.Path
-                        )
-                    );
-                }
+                // ==========================================
+                // 1. RECHERCHE DES INFORMATIONS DE QUITTANCE
+                // ==========================================
 
-                if (string.IsNullOrWhiteSpace(body.codeIntermediaire))
-                {
-                    return BadRequest(
-                        GeneraleRetour.BuildBadRequest(
-                            detail: "Le code intermédiaire est obligatoire",
-                            instance: HttpContext.Request.Path
-                        )
-                    );
-                }
-
-                int UserId = 0;
-
-                    if (body.userId != null)
-                        UserId = body.userId.Value;
-                   else
-                    UserId = dataUser.r_id;
-
-                // =====================================================
-                // 2. RECHERCHE DE L'INTERMEDIAIRE
-                // =====================================================
-
-                var intermediaire = await _dbContext.t_site
-                    .FirstOrDefaultAsync(x =>
-                        x.r_code == body.codeIntermediaire &&
-                        x.r_is_delete != true
-                    );
-
-                if (intermediaire == null)
-                {
-                    return NotFound(
-                        GeneraleRetour.BuildNotFound(
-                            detail: "Intermédiaire introuvable",
-                            instance: HttpContext.Request.Path
-                        )
-                    );
-                }
-
-                if (string.IsNullOrWhiteSpace(intermediaire.r_code_eAtci))
-                {
-                    return BadRequest(
-                        GeneraleRetour.BuildBadRequest(
-                            detail: "Le code e-ATCI de l'intermédiaire est manquant",
-                            instance: HttpContext.Request.Path
-                        )
-                    );
-                }
-
-                // =====================================================
-                // 2. RECHERCHE DU COMPTE D'EDITION
-                // =====================================================
-
-
-                var userEdition = await _dbContext.t_user
-                   .FirstOrDefaultAsync(x =>
-                       x.r_id == UserId &&
-                       x.r_is_delete != true
-                   );
-
-                if (userEdition == null)
-                {
-                    return NotFound(
-                        GeneraleRetour.BuildNotFound(
-                            detail: "Compte d'édition introuvable",
-                            instance: HttpContext.Request.Path
-                        )
-                    );
-                }
-
-                if (string.IsNullOrWhiteSpace(userEdition.r_code_eAtci))
-                {
-                    return BadRequest(
-                        GeneraleRetour.BuildBadRequest(
-                            detail: "Le code e-ATCI du compte d'édition est manquant",
-                            instance: HttpContext.Request.Path
-                        )
-                    );
-                }
-
-                // =====================================================
-                // 3. PARAMETRES ORACLE
-                // =====================================================
-
-                // Valeur provisoire reprise de la requête originale.
-                // À remplacer par la véritable règle de récupération
-                // de la quittance.
-
-                // Recherche de la quittance associée à la police et à l'avenant
-
-                string sqlQuittance = @"SELECT MAX(q.NUMEQUIT) AS NUMEQUIT FROM QUITTANCE q WHERE q.CODEINTE = :codeInte AND q.NUMEPOLI = :numPolice AND q.NUMEAVEN = :numAvenant";
-
-                var quittanceRows = await _oracleService.ExecuteQueryAsync(sqlQuittance,
-                    new Dictionary<string, object>
-                    { { ":codeInte", intermediaire.r_code }, { ":numPolice", body.numPolice },{ ":numAvenant", body.numAvenant }}
-                );
-
-                var numEquit = quittanceRows.FirstOrDefault()?["NUMEQUIT"];
-
-                if (numEquit == null || numEquit == DBNull.Value)
-                {
-                    return NotFound(
-                        GeneraleRetour.BuildNotFound(
-                            detail: "Aucune quittance trouvée pour cette police et cet avenant",
-                            instance: HttpContext.Request.Path
-                        )
-                    );
-                }
+                string sql = @"
+            SELECT
+                q.NUMEQUIT,
+                q.NUMEPOLI,
+                q.CODEINTE,
+                q.NUMEAVEN,
+                q.PRIMNETT,
+                q.PRIMTOTA,
+                q.CREE__LE,
+                p.CODECATE,
+                p.DATEEFFE,
+                p.DATEECHE,
+                a.CODEASSU,
+                a.ADRASSAR,
+                TRIM(a.RAISSOCI || ' ' || a.PRENASSU) AS ""NOM_SOUSCRIPTEUR"",
+                i.RAISOCIN
+            FROM QUITTANCE q
+            LEFT JOIN POLICE p
+                ON q.NUMEPOLI = p.NUMEPOLI
+                AND q.CODEINTE = p.CODEINTE
+                AND q.NUMEAVEN = p.AVENMODI
+            LEFT JOIN ASSURE a
+                ON p.CODEASSU = a.CODEASSU
+            LEFT JOIN INTERMEDIAIRE i
+                ON q.CODEINTE = i.CODEINTE
+            WHERE q.NUMEQUIT = :numQuittance";
 
                 var parameters = new Dictionary<string, object>
+        {
+            { ":numQuittance", numQuittance.Trim() }
+        };
+
+                // Restriction selon les habilitations
+                if (User.HasScope(Scopes.utilisateur) ||
+                    User.HasScope(Scopes.responsable_intermediaire) ||
+                    User.HasScope(Scopes.bureau_direct))
                 {
-                    { ":codeInte", intermediaire.r_code },
-                    { ":numPolice", body.numPolice },
-                    { ":numAvenant", body.numAvenant },
-                    { ":numEquit", numEquit }
+                    string codeInte = dataUser.r_site?.r_code;
+
+                    if (string.IsNullOrWhiteSpace(codeInte))
+                        return Forbid();
+
+                    sql += " AND q.CODEINTE = :codeIntermediaire";
+
+                    parameters.Add(":codeIntermediaire", codeInte);
+                }
+
+                var rows = await _oracleService.ExecuteQueryAsync(
+                    sql, parameters);
+
+                if (rows == null || !rows.Any())
+                {
+                    return NotFound(new
+                    {
+                        message = "Aucune quittance trouvée."
+                    });
+                }
+
+                var row = rows.First();
+
+                string numeroQuittance = row["NUMEQUIT"]?.ToString();
+                string numeroPolice = row["NUMEPOLI"]?.ToString();
+                string codeIntermediaire = row["CODEINTE"]?.ToString();
+                string numeroAvenant = row["NUMEAVEN"]?.ToString();
+
+                // ==========================================
+                // 2. RECHERCHE DES RISQUES / VEHICULES
+                // ==========================================
+
+                var parametersRisques = new Dictionary<string, object>
+                {
+                    { ":numEquit", numeroQuittance },
+                    { ":codeInte", codeIntermediaire },
+                    { ":numPolice", numeroPolice },
+                    { ":numAvenant", numeroAvenant }
                 };
 
-                // =====================================================
-                // 4. REQUETE ORACLE
-                // =====================================================
 
-                string reqSql = @"
-SELECT TO_CHAR(SYSDATE, 'YYYY-MM-DD') AS ""date_demande_edition"",
 
-    TO_CHAR(SYSDATE, 'YYYY-MM-DD')
-        AS ""date_souscription"",
+                // ==========================================
+                // 4. CONSTRUCTION DU DTO PRINCIPAL
+                // ==========================================
 
-    CASE
-        WHEN r.DATEEFFE < SYSDATE
-        THEN TO_CHAR(SYSDATE, 'YYYY-MM-DD')
-        ELSE TO_CHAR(r.DATEEFFE, 'YYYY-MM-DD')
-    END AS ""date_effet"",
+                var result = new PoliceResponseDto
+                {
+                    numPolice = numeroPolice,
+                    numQuittance = numeroQuittance,
+                    numAvenant = numeroAvenant,
 
-    TO_CHAR(r.DATEECHE, 'YYYY-MM-DD')
-        AS ""date_echeance"",
+                    codeIntermediaire = codeIntermediaire,
+                    nomIntermediaire = row["RAISOCIN"]?.ToString(),
+
+                    dateEffet = row["DATEEFFE"] == null ||
+                                row["DATEEFFE"] == DBNull.Value
+                        ? null : Convert.ToDateTime(row["DATEEFFE"]),
+
+                    dateEcheance = row["DATEECHE"] == null ||
+                                   row["DATEECHE"] == DBNull.Value
+                        ? null : Convert.ToDateTime(row["DATEECHE"]),
+
+                    dateCreation = row["CREE__LE"] == null ||
+                                   row["CREE__LE"] == DBNull.Value
+                        ? null : Convert.ToDateTime(row["CREE__LE"]),
+
+                    primeNette = row["PRIMNETT"] == null ||
+                                 row["PRIMNETT"] == DBNull.Value
+                        ? null : Convert.ToDecimal(row["PRIMNETT"]),
+
+                    primeTotale = row["PRIMTOTA"] == null ||
+                                  row["PRIMTOTA"] == DBNull.Value
+                        ? null : Convert.ToDecimal(row["PRIMTOTA"]),
+
+                    nomAssure = row["NOM_SOUSCRIPTEUR"]?.ToString(),
+
+                };
+
+                return Ok(result);
+            }
+            catch (OracleNetworkException ex)
+            {
+                _logger.LogError(ex, "[EndPoint {Route}] Oracle indisponible", descRoute);
+                return StatusCode(503, GeneraleRetour.BuildProblemResponse(
+                    new GeneraleRetour
+                    {
+                        status = 503,
+                        detail = "Le service est temporairement indisponible. Veuillez réessayer dans quelques instants."
+                    },
+                    instance: HttpContext.Request.Path));
+
+            }
+            catch (Exception ex)
+            {
+
+                _logger.LogError(ex, "[EndPoint {Route}] Erreur lors de la récupération du détail de la police", descRoute);
+          
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(detail: "Une erreur est survenue lors de la récupération de la police.", instance: HttpContext.Request.Path));
+             
+            }
+        }
+
+
+
+        [Authorize]
+        [HttpGet("polices/{numQuittance}/vehicules")]
+        public async Task<IActionResult> GetDetailQuittanceVehicules([FromRoute] string numQuittance,[FromQuery] int page = 1,[FromQuery] int limit = 1000,[FromQuery] string? search = null)
+        {
+            string descRoute = $"Détail des véhicules de la quittance {numQuittance} (page {page}, limit {limit})";
+            try
+            {
+                // 1. Validation des paramètres
+                if (string.IsNullOrWhiteSpace(numQuittance))
+                    return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Le numéro de quittance est obligatoire.", instance: HttpContext.Request.Path));
+
+
+                if (page < 1) page = 1;
+                if (limit < 1) limit = 1000;
+               
+                descRoute = $"Détail des véhicules de la quittance {numQuittance} (page {page}, limit {limit})";
+
+
+                int offset = (page - 1) * limit;
+                int maxRow = offset + limit;
+
+                // 2. Informations utilisateur
+                t_user dataUser = GetInfoUser();
+
+                // 3. Récupération des informations de la quittance
+                string sqlQuittance = @"
+            SELECT
+                q.NUMEquit AS NUMEQUIT,
+                q.NUMEPOLI AS NUMEPOLI,
+                q.CODEINTE AS CODEINTE,
+                q.NUMEAVEN AS NUMEAVEN
+            FROM QUITTANCE q
+            INNER JOIN POLICE p
+                ON p.NUMEPOLI = q.NUMEPOLI
+                AND p.CODEINTE = q.CODEINTE
+                AND p.AVENMODI = q.NUMEAVEN
+            WHERE q.NUMEquit = :numEquit
+        ";
+
+                var parametersQuittance = new Dictionary<string, object>
+        {
+            { ":numEquit", numQuittance }
+        };
+
+                // Restriction des données selon les scopes
+                if (User.IsInRole(Scopes.utilisateur) ||
+                    User.IsInRole(Scopes.responsable_intermediaire) ||
+                    User.IsInRole(Scopes.bureau_direct))
+                {
+                    if (string.IsNullOrWhiteSpace(dataUser.r_site?.r_code))
+                        return Forbid();
+
+                    sqlQuittance += " AND q.CODEINTE = :codeInteUser ";
+
+                    parametersQuittance.Add(":codeInteUser", dataUser.r_site.r_code);
+                }
+
+                var quittanceRows = await _oracleService.ExecuteQueryAsync(
+                    sqlQuittance,
+                    parametersQuittance
+                );
+
+                if (quittanceRows == null || !quittanceRows.Any())
+                    return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Quittance introuvable ou accès non autorisé.", instance: HttpContext.Request.Path));
+
+
+                var quittance = quittanceRows.First();
+
+                string numeroQuittance = Convert.ToString(quittance["NUMEQUIT"]) ?? "";
+                string numeroPolice = Convert.ToString(quittance["NUMEPOLI"]) ?? "";
+                string codeIntermediaire = Convert.ToString(quittance["CODEINTE"]) ?? "";
+                string numeroAvenant = Convert.ToString(quittance["NUMEAVEN"]) ?? "";
+
+                // 4. Paramètres de recherche
+
+
+
+                // Paramètres de la requête
+                var parametersRisques = new Dictionary<string, object>
+                {
+                    { ":numEquit", numeroQuittance },
+                    { ":codeInte", codeIntermediaire },
+                    { ":numPolice", numeroPolice },
+                    { ":numAvenant", numeroAvenant }
+                };
+
+                // Recherche immatriculation ou châssis
+                string filtreSearch = "";
+
+                if (!string.IsNullOrWhiteSpace(search))
+                {
+                    filtreSearch = @"
+        AND (
+            UPPER(NVL(vr.NUMEIMMA, ' ')) LIKE :search
+            OR UPPER(NVL(vr.NUMECHAS, ' ')) LIKE :search
+        )";
+
+                    parametersRisques.Add(
+                        ":search",
+                        "%" + search.Trim().ToUpperInvariant() + "%"
+                    );
+                }
+
+                // Requête de comptage
+                string sqlCount = @"
+    SELECT COUNT(*) AS NB
+    FROM RISQUE vr
+    WHERE vr.CODEINTE = :codeInte
+      AND vr.NUMEPOLI = :numPolice
+      AND vr.AVENMODI = :numAvenant
+" + filtreSearch;
+
+                var countRows = await _oracleService.ExecuteQueryAsync(
+                    sqlCount,
+                    parametersRisques
+                );
+
+                int total = 0;
+
+                if (countRows != null && countRows.Any())
+                {
+                    var totalValue = countRows.First()["NB"];
+
+                    if (totalValue != null && totalValue != DBNull.Value)
+                        total = Convert.ToInt32(totalValue);
+                }
+
+                // Aucun résultat
+                if (total == 0)
+                {
+                    return Ok(
+                        PaginatedResponse<risqueResponseDto>.Create(
+                            new List<risqueResponseDto>(),
+                            0,
+                            page,
+                            limit
+                        )
+                    );
+                }
+
+                //
+                string SqlDetailRisques = @"
+SELECT
 
     NVL((
         SELECT MAX(md.CODEDEST)
@@ -2166,8 +2432,7 @@ SELECT TO_CHAR(SYSDATE, 'YYYY-MM-DD') AS ""date_demande_edition"",
           AND md.CODESOUR = vr.CODGENAU
     ), 'NA') AS ""type_vehicule"",
 
-    NVL(vr.TYPEVEHI, 'NA')
-        AS ""model_vehicule"",
+    NVL(vr.TYPEVEHI, 'NA') AS ""model_vehicule"",
 
     NVL((
         SELECT MAX(md.CODEDEST)
@@ -2193,42 +2458,13 @@ SELECT TO_CHAR(SYSDATE, 'YYYY-MM-DD') AS ""date_demande_edition"",
           AND md.CODESOUR = vr.TYPEMOTE
     ), 'NA') AS ""source_energie"",
 
-    TO_CHAR(vr.NOMBPLAC)
-        AS ""nombre_place"",
+    TO_CHAR(vr.NOMBPLAC) AS ""nombre_place"",
 
     vr.MARQVEHI AS ""marque_vehicule"",
 
-    NVL(vr.NUMECHAS, 'NA')
-        AS ""numero_chassis"",
+    NVL(vr.NUMECHAS, 'NA') AS ""numero_chassi"",
 
-    NVL(vr.NUMEMOTE, 'NA')
-        AS ""numero_moteur"",
-
-    NVL(s.REGICOMM, 'NA')
-        AS ""numero_rccm"",
-
-    NVL((
-        SELECT MAX(i.RAISOCIN)
-        FROM INTERMEDIAIRE i
-        WHERE i.CODEINTE = NVL(r.CODINTGE, r.CODEINTE)
-    ), 'NA') AS ""bureau_enregistreur"",
-
-    TRIM(s.RAISSOCI || ' ' || s.PRENASSU)
-        AS ""nom_souscripteur"",
-
-    NVL((
-        SELECT MAX(md.CODEDEST)
-        FROM EDI_MATRICE md
-        WHERE md.CODE_EDI = 100
-          AND md.NOM_TABL = 'TYPE_SOUSCRIPTEUR'
-          AND md.CODESOUR = s.GENRASSU
-    ), 'NA') AS ""type_souscripteur"",
-
-    NVL(s.MAILASSU, 'na@gmail.com')
-        AS ""adresse_mail_souscripteur"",
-
-    NVL(s.TELPORAS, s.TELEASSU)
-        AS ""tel_souscripteur"",
+    NVL(vr.NUMEMOTE, 'NA') AS ""numero_moteur"",
 
     NVL((
         SELECT MAX(md.CODEDEST)
@@ -2238,16 +2474,11 @@ SELECT TO_CHAR(SYSDATE, 'YYYY-MM-DD') AS ""date_demande_edition"",
           AND md.CODESOUR = s.GENRASSU
     ), 'NA') AS ""type_assure"",
 
-    r.CODEINTE || '/' || r.NUMEPOLI
-        AS ""numero_police"",
+    NVL(s.TELPORAS, s.TELEASSU) AS ""tel_assure"",
 
-    NVL(s.TELPORAS, s.TELEASSU)
-        AS ""tel_assure"",
+    NVL(s.MAILASSU, 'na@gmail.com') AS ""adresse_mail_assure"",
 
-      NVL(s.MAILASSU, 'na@gmail.com')
-        AS ""adresse_mail_assure"",
-
-NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
+    NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
 
     NVL((
         SELECT MAX(md.CODEDEST)
@@ -2256,23 +2487,6 @@ NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
           AND md.NOM_TABL = 'CATEGORIESOCIOPROF'
           AND md.CODESOUR = s.COCASOPR
     ), 'NA') AS ""profession_assure"",
-
-    NVL((
-        SELECT MAX(ti.LIBTYPIN)
-        FROM INTERMEDIAIRE i
-        JOIN TYPE_INTERMEDIAIRE ti
-          ON ti.CODTYPIN = i.CODTYPIN
-        WHERE i.CODEINTE = r.CODEINTE
-    ), 'NA') AS ""type_point_vente_compagnie"",
-
-    TO_CHAR(r.CODEINTE)
-        AS ""code_point_vente_compagnie"",
-
-    NVL((
-        SELECT MAX(i.RAISOCIN)
-        FROM INTERMEDIAIRE i
-        WHERE i.CODEINTE = r.CODEINTE
-    ), 'NA') AS ""denom_point_vente"",
 
     (
         SELECT TO_CHAR(NVL(ROUND(SUM(pr.PRIMNETT)), 0))
@@ -2289,9 +2503,6 @@ NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
 
     'NA' AS ""garantie"",
 
-    r.CODEINTE || '/' || r.NUMEPOLI
-        AS ""contrat"",
-
     NVL((
         SELECT MAX(md.CODEDEST)
         FROM EDI_MATRICE md
@@ -2300,28 +2511,11 @@ NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
           AND md.CODESOUR = vr.CODZONTR
     ), 'NA') AS ""zone_circulation"",
 
-    TO_CHAR(vr.DATE_MEC, 'YYYY-MM-DD')
-        AS ""date_prem_mise_circ"",
+    TO_CHAR(vr.DATE_MEC, 'YYYY-MM-DD') AS ""date_prem_mise_circ"",
 
-    TO_CHAR(ROUND(NVL(vr.CAPRIS01, 0)))
-        AS ""valeur_neuve"",
+    TO_CHAR(ROUND(NVL(vr.CAPRIS01, 0))) AS ""valeur_neuve"",
 
-    TO_CHAR(ROUND(NVL(vr.CAPRIS02, 0)))
-        AS ""valeur_venale"",
-
-    NVL((
-        SELECT MAX(md.CODEDEST)
-        FROM EDI_MATRICE md
-        WHERE md.CODE_EDI = 100
-          AND md.NOM_TABL = 'NATURE_DOCUMENT'
-          AND md.CODESOUR = (
-              SELECT MAX(dc.NATUDOCU)
-              FROM DOC_CATEGORIE dc
-              WHERE dc.CODTYPDO = 'AD'
-                AND dc.CODECATE = r.CODECATE
-                AND dc.CODE_EDI = 100
-          )
-    ), 'NA') AS ""code_nature_attestation"",
+    TO_CHAR(ROUND(NVL(vr.CAPRIS02, 0))) AS ""valeur_venale"",
 
     (
         SELECT TO_CHAR(NVL(ROUND(SUM(pr.PRIMNETT)), 0))
@@ -2505,21 +2699,684 @@ NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
                   AND v.CODERISQ = vr.CODERISQ
             )
         END
-    ) AS ""montant_prime_ttc""
+    ) AS ""montant_prime_ttc"",
+
+    NVL(vr.NOM_AGEN, s.RAISSOCI || ' ' || s.PRENASSU)
+        AS ""nom_assure""
+
+FROM RISQUE vr
+
+LEFT JOIN ASSURE s
+    ON s.CODEASSU = vr.CODEASSU
+
+WHERE vr.CODEINTE = :codeInte
+  AND vr.NUMEPOLI = :numPolice
+  AND vr.AVENMODI = :numAvenant
+" + filtreSearch + @" ORDER BY vr.CODERISQ";
+
+                // Pagination Oracle
+                string sqlRisquesPagine = @"
+    SELECT *
+    FROM
+    (
+        SELECT t.*, ROWNUM rn
+        FROM
+        (
+            " + SqlDetailRisques + @" ) t WHERE ROWNUM <= :maxRow ) WHERE rn > :offset";
+
+                var queryParameters = new Dictionary<string, object>(parametersRisques)
+                {
+                    { ":offset", offset },
+                    { ":maxRow", maxRow }
+                };
+
+                var risques = await _oracleService.ExecuteQueryAsync(
+                    sqlRisquesPagine,
+                    queryParameters
+                );
+
+                // Mapping DTO
+
+                var listeVehicules = new List<risqueResponseDto>();
+
+                if (risques != null && risques.Any())
+                {
+                    foreach (var riskRow in risques)
+                    {
+                        string? GetText(string column)
+                        {
+                            var value = riskRow[column];
+
+                            return value == null || value == DBNull.Value
+                                ? null
+                                : Convert.ToString(value);
+                        }
+
+                        listeVehicules.Add(new risqueResponseDto
+                        {
+                            nomAssure = GetText("nom_assure"),
+                            marqueVehicule = GetText("marque_vehicule"),
+                            typeVehicule = GetText("type_vehicule"),
+                            numImmatriculation = GetText("numero_immatriculation"),
+                            numChassis = GetText("numero_chassi"),
+                            numeroMoteur = GetText("numero_moteur"),
+                            genreVehicule = GetText("genre_vehicule"),
+                            modeleVehicule = GetText("model_vehicule"),
+                            usageVehicule = GetText("usage_vehicule"),
+                            nbPlace = GetText("nombre_place"),
+                            valeurNeuve = GetText("valeur_neuve"),
+                            valeurVenale = GetText("valeur_venale"),
+
+                            telAssure = GetText("tel_assure"),
+                            typeAssure = GetText("type_assure"),
+                            mailAssure = GetText("adresse_mail_assure"),
+                            chargeUtile = GetText("charge_utile"),
+                            professionAssure = GetText("profession_assure"),
+
+                            zoneCirculation = GetText("zone_circulation"),
+                            dateMiseEnCirculation = GetText("date_prem_mise_circ"),
+                            sourceEnergie = GetText("source_energie"),
+
+                            rc = GetText("rc"),
+                            montantAutresGaranties = GetText("montant_autres_garanties"),
+                            primeNette = GetText("prime_nette_tot"),
+                            montantAccessoires = GetText("montant_accessoires"),
+                            montantTaxes = GetText("montant_taxes"),
+                            montantCarteBrune = GetText("montant_carte_brune"),
+                            montantPrimeTtc = GetText("montant_prime_ttc"),
+                            fga = GetText("fga")
+                        });
+                    }
+                }
+
+
+                // 9. Réponse paginée
+                return Ok(
+                    PaginatedResponse<risqueResponseDto>.Create(
+                        listeVehicules,
+                        total,
+                        page,
+                        limit
+                    )
+                );
+            }
+            catch (OracleNetworkException ex)
+            {
+                _logger.LogError(ex, "[EndPoint {Route}] Oracle indisponible", descRoute);
+                return StatusCode(503, GeneraleRetour.BuildProblemResponse(
+                    new GeneraleRetour
+                    {
+                        status = 503,
+                        detail = "Le service est temporairement indisponible. Veuillez réessayer dans quelques instants."
+                    },
+                    instance: HttpContext.Request.Path));
+
+            }
+
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[EndPoint {Route}] Erreur inattendue", descRoute);
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(detail: "Une erreur est survenue lors de la récupération des véhicules.", instance: HttpContext.Request.Path));
+              
+            }
+        }
+
+
+
+        [Authorize]
+        [HttpPost("souscriptions")]
+        public async Task<IActionResult> FaireUneSouscription([FromBody] souscriptionDto body)
+        {
+            string descRoute = "Faire une souscription";
+
+            try
+            {
+                // =====================================================
+                // 1. UTILISATEUR CONNECTÉ ET TRAÇABILITÉ
+                // =====================================================
+
+                t_user dataUser = GetInfoUser();
+
+                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: "Faire une souscription");
+
+                if (body == null)
+                {
+                    return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Les informations de souscription sont obligatoires", instance: HttpContext.Request.Path));
+                }
+
+                if (string.IsNullOrWhiteSpace(body.numQuittance))
+                {
+                    return BadRequest(
+                        GeneraleRetour.BuildBadRequest(
+                            detail: "Le numéro de la quittance est obligatoire",
+                            instance: HttpContext.Request.Path
+                        )
+                    );
+                }
+
+              
+
+                int UserId = 0;
+
+                if (body.userId != null)
+                    UserId = body.userId.Value;
+                else
+                    UserId = dataUser.r_id;
+
+                // =====================================================
+                // 2. RECHERCHE DE L'INTERMEDIAIRE
+                // =====================================================
+
+                string numQuittance = body.numQuittance.Trim();
+                string sqlQuittance = @"SELECT q.NUMEQUIT, q.NUMEPOLI,q.NUMEAVEN, q.CODEINTE FROM QUITTANCE q WHERE q.NUMEQUIT = :numQuittance";
+
+                var parametreQuittance = new Dictionary<string, object>
+                {
+                    { ":numQuittance", numQuittance }
+                };
+
+                // Restriction selon les habilitations
+                if (User.HasScope(Scopes.utilisateur) || User.HasScope(Scopes.responsable_intermediaire) || User.HasScope(Scopes.bureau_direct))
+                {
+                    string codeInte = dataUser.r_site?.r_code;
+
+                    if (string.IsNullOrWhiteSpace(codeInte))
+                        return Forbid();
+
+                    sqlQuittance += " AND q.CODEINTE = :codeIntermediaire";
+
+                    parametreQuittance.Add(":codeIntermediaire", codeInte);
+                }
+
+                var rowsQuittance = await _oracleService.ExecuteQueryAsync(sqlQuittance, parametreQuittance);
+
+                if (rowsQuittance == null || !rowsQuittance.Any())
+                {
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "Aucune quittance trouvée.", instance: HttpContext.Request.Path));
+                  }
+
+                var rowQuittance = rowsQuittance.First();
+
+                string codeIntermediaire = rowQuittance["CODEINTE"]?.ToString();
+                string numPolice = rowQuittance["NUMEPOLI"]?.ToString();
+                string numAvenant = rowQuittance["NUMEAVEN"]?.ToString();
+
+                var intermediaire = await _dbContext.t_site
+                    .FirstOrDefaultAsync(x =>
+                        x.r_code == codeIntermediaire &&
+                        x.r_is_delete != true
+                    );
+
+                if (intermediaire == null)
+                {
+                    return NotFound(
+                        GeneraleRetour.BuildNotFound(
+                            detail: "Intermédiaire introuvable",
+                            instance: HttpContext.Request.Path
+                        )
+                    );
+                }
+
+                if (string.IsNullOrWhiteSpace(intermediaire.r_code_eAtci))
+                {
+                    return BadRequest(
+                        GeneraleRetour.BuildBadRequest(
+                            detail: "Le code e-ATCI de l'intermédiaire est manquant",
+                            instance: HttpContext.Request.Path
+                        )
+                    );
+                }
+
+                // =====================================================
+                // 2. RECHERCHE DU COMPTE D'EDITION
+                // =====================================================
+
+
+                var userEdition = await _dbContext.t_user
+                   .FirstOrDefaultAsync(x =>
+                       x.r_id == UserId &&
+                       x.r_is_delete != true
+                   );
+
+                if (userEdition == null)
+                {
+                    return NotFound(
+                        GeneraleRetour.BuildNotFound(
+                            detail: "Compte d'édition introuvable",
+                            instance: HttpContext.Request.Path
+                        )
+                    );
+                }
+
+                if (string.IsNullOrWhiteSpace(userEdition.r_code_eAtci))
+                {
+                    return BadRequest(
+                        GeneraleRetour.BuildBadRequest(
+                            detail: "Le code e-ATCI du compte d'édition est manquant",
+                            instance: HttpContext.Request.Path
+                        )
+                    );
+                }
+
+                // =====================================================
+                // 3. PARAMETRES ORACLE
+                // =====================================================
+
+                // Valeur provisoire reprise de la requête originale.
+                // À remplacer par la véritable règle de récupération
+                // de la quittance.
+
+                // Recherche de la quittance associée à la police et à l'avenant
+
+
+
+
+
+                var parameters = new Dictionary<string, object>
+                {
+                    { ":numQuittance", body.numQuittance.Trim() }
+                };
+
+                // =====================================================
+                // 4. REQUETE ORACLE
+                // =====================================================
+
+                string reqSql = @"
+SELECT TO_CHAR(SYSDATE, 'YYYY-MM-DD') AS ""date_demande_edition"",
+
+    TO_CHAR(SYSDATE, 'YYYY-MM-DD')
+        AS ""date_souscription"",
+
+    CASE
+        WHEN r.DATEEFFE < SYSDATE
+        THEN TO_CHAR(SYSDATE, 'YYYY-MM-DD')
+        ELSE TO_CHAR(r.DATEEFFE, 'YYYY-MM-DD')
+    END AS ""date_effet"",
+
+    TO_CHAR(r.DATEECHE, 'YYYY-MM-DD')
+        AS ""date_echeance"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'GENRE_AUTO'
+          AND md.CODESOUR = vr.CODGENAU
+    ), 'NA') AS ""genre_vehicule"",
+
+    vr.NUMEIMMA AS ""numero_immatriculation"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'TYPE_VEHICULE'
+          AND md.CODESOUR = vr.CODGENAU
+    ), 'NA') AS ""type_vehicule"",
+
+    NVL(vr.TYPEVEHI, 'NA')
+        AS ""model_vehicule"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'CATEGORIE'
+          AND md.CODESOUR = vr.CATERISQ
+    ), 'NA') AS ""categorie_vehicule"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'USAGE_AUTO'
+          AND md.CODESOUR = vr.CODUSAAU
+    ), 'NA') AS ""usage_vehicule"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'SOURCE_ENERGIE'
+          AND md.CODESOUR = vr.TYPEMOTE
+    ), 'NA') AS ""source_energie"",
+
+    TO_CHAR(vr.NOMBPLAC)
+        AS ""nombre_place"",
+
+    vr.MARQVEHI AS ""marque_vehicule"",
+
+    NVL(vr.NUMECHAS, 'NA')
+        AS ""numero_chassis"",
+
+    NVL(vr.NUMEMOTE, 'NA')
+        AS ""numero_moteur"",
+
+    NVL(s.REGICOMM, 'NA')
+        AS ""numero_rccm"",
+
+    NVL((
+        SELECT MAX(i.RAISOCIN)
+        FROM INTERMEDIAIRE i
+        WHERE i.CODEINTE = NVL(r.CODINTGE, r.CODEINTE)
+    ), 'NA') AS ""bureau_enregistreur"",
+
+    TRIM(s.RAISSOCI || ' ' || s.PRENASSU)
+        AS ""nom_souscripteur"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'TYPE_SOUSCRIPTEUR'
+          AND md.CODESOUR = s.GENRASSU
+    ), 'NA') AS ""type_souscripteur"",
+
+    NVL(s.MAILASSU, 'na@gmail.com')
+        AS ""adresse_mail_souscripteur"",
+
+    NVL(s.TELPORAS, s.TELEASSU)
+        AS ""tel_souscripteur"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'TYPE_ASSURE'
+          AND md.CODESOUR = s.GENRASSU
+    ), 'NA') AS ""type_assure"",
+
+    r.CODEINTE || '/' || r.NUMEPOLI
+        AS ""numero_police"",
+
+    NVL(s.TELPORAS, s.TELEASSU)
+        AS ""tel_assure"",
+
+      NVL(s.MAILASSU, 'na@gmail.com')
+        AS ""adresse_mail_assure"",
+
+NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'CATEGORIESOCIOPROF'
+          AND md.CODESOUR = s.COCASOPR
+    ), 'NA') AS ""profession_assure"",
+
+    NVL((
+        SELECT MAX(ti.LIBTYPIN)
+        FROM INTERMEDIAIRE i
+        JOIN TYPE_INTERMEDIAIRE ti
+          ON ti.CODTYPIN = i.CODTYPIN
+        WHERE i.CODEINTE = r.CODEINTE
+    ), 'NA') AS ""type_point_vente_compagnie"",
+
+    TO_CHAR(r.CODEINTE)
+        AS ""code_point_vente_compagnie"",
+
+    NVL((
+        SELECT MAX(i.RAISOCIN)
+        FROM INTERMEDIAIRE i
+        WHERE i.CODEINTE = r.CODEINTE
+    ), 'NA') AS ""denom_point_vente"",
+
+    (
+        SELECT TO_CHAR(NVL(ROUND(SUM(pr.PRIMNETT)), 0))
+        FROM PRIME_GARANTIE pr
+        WHERE pr.NUMEQUIT = :numQuittance
+          AND pr.CODERISQ = vr.CODERISQ
+          AND pr.CODEGARA IN (
+              SELECT gg.CODEGARA
+              FROM GARANTIE gg
+              WHERE gg.CODECATE = vr.CATERISQ
+                AND gg.NATUGARA = 'RC'
+          )
+    ) AS ""rc"",
+
+    'NA' AS ""garantie"",
+
+    r.CODEINTE || '/' || r.NUMEPOLI
+        AS ""contrat"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'ZONE_TRANSPORT'
+          AND md.CODESOUR = vr.CODZONTR
+    ), 'NA') AS ""zone_circulation"",
+
+    TO_CHAR(vr.DATE_MEC, 'YYYY-MM-DD')
+        AS ""date_prem_mise_circ"",
+
+    TO_CHAR(ROUND(NVL(vr.CAPRIS01, 0)))
+        AS ""valeur_neuve"",
+
+    TO_CHAR(ROUND(NVL(vr.CAPRIS02, 0)))
+        AS ""valeur_venale"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'NATURE_DOCUMENT'
+          AND md.CODESOUR = (
+              SELECT MAX(dc.NATUDOCU)
+              FROM DOC_CATEGORIE dc
+              WHERE dc.CODTYPDO = 'AD'
+                AND dc.CODECATE = r.CODECATE
+                AND dc.CODE_EDI = 100
+          )
+    ), 'NA') AS ""code_nature_attestation"",
+
+    (
+        SELECT TO_CHAR(NVL(ROUND(SUM(pr.PRIMNETT)), 0))
+        FROM PRIME_GARANTIE pr
+        WHERE pr.NUMEQUIT = :numQuittance
+          AND pr.CODERISQ = vr.CODERISQ
+          AND pr.CODEGARA NOT IN (
+              SELECT gg.CODEGARA
+              FROM GARANTIE gg
+              WHERE gg.CODECATE = vr.CATERISQ
+                AND gg.NATUGARA = 'RC'
+          )
+    ) AS ""montant_autres_garanties"",
+
+    (
+        SELECT TO_CHAR(NVL(ROUND(SUM(pr.PRIMNETT)), 0))
+        FROM PRIME_GARANTIE pr
+        WHERE pr.NUMEQUIT = :numQuittance
+          AND pr.CODERISQ = vr.CODERISQ
+    ) AS ""prime_nette_tot"",
+
+    (
+        CASE
+            WHEN (
+                SELECT COUNT(DISTINCT pr.CODERISQ)
+                FROM PRIME_GARANTIE pr
+                WHERE pr.NUMEQUIT = :numQuittance
+            ) = 1
+            THEN (
+                SELECT TO_CHAR(NVL(MAX(q.ACCEQUIT), 0))
+                FROM QUITTANCE q
+                WHERE q.NUMEQUIT = :numQuittance
+            )
+            ELSE (
+                SELECT TO_CHAR(NVL(MAX(v.ACCEQUIT), 0))
+                FROM V_CH_AFFAIRE_GARANTIE v
+                WHERE v.NUMEQUIT = :numQuittance
+                  AND v.CODERISQ = vr.CODERISQ
+            )
+        END
+    ) AS ""montant_accessoires"",
+
+    NVL((
+        CASE
+            WHEN (
+                SELECT COUNT(DISTINCT pr.CODERISQ)
+                FROM PRIME_GARANTIE pr
+                WHERE pr.NUMEQUIT = :numQuittance
+            ) = 1
+            THEN (
+                SELECT TO_CHAR(ROUND(SUM(
+                    CASE
+                        WHEN tx.REGRTAXE = 1 THEN q.TAXEQUI1
+                        WHEN tx.REGRTAXE = 2 THEN q.TAXEQUI2
+                        WHEN tx.REGRTAXE = 3 THEN q.TAXEQUI3
+                        WHEN tx.REGRTAXE = 4 THEN q.TAXEQUI4
+                        WHEN tx.REGRTAXE = 5 THEN q.TAXEQUI5
+                        ELSE 0
+                    END
+                )))
+                FROM QUITTANCE q
+                CROSS JOIN (
+                    SELECT REGRTAXE
+                    FROM TYPE_TAXE
+                    WHERE NATTYPTA NOT IN ('F')
+                ) tx
+                WHERE q.NUMEQUIT = :numQuittance
+            )
+            ELSE (
+                SELECT TO_CHAR(ROUND(
+                    NVL(SUM(v.TAXEACCE), 0) +
+                    NVL(SUM(
+                        CASE
+                            WHEN tx.REGRTAXE = 1 THEN v.TAXEPRI1
+                            WHEN tx.REGRTAXE = 2 THEN v.TAXEPRI2
+                            WHEN tx.REGRTAXE = 3 THEN v.TAXEPRI3
+                            WHEN tx.REGRTAXE = 4 THEN v.TAXEPRI4
+                            WHEN tx.REGRTAXE = 5 THEN v.TAXEPRI5
+                            ELSE 0
+                        END
+                    ), 0)
+                ))
+                FROM V_CH_AFFAIRE_GARANTIE v
+                CROSS JOIN (
+                    SELECT REGRTAXE
+                    FROM TYPE_TAXE
+                    WHERE NATTYPTA NOT IN ('F')
+                ) tx
+                WHERE v.NUMEQUIT = :numQuittance
+                  AND v.CODERISQ = vr.CODERISQ
+            )
+        END
+    ), 0) AS ""montant_taxes"",
+
+    NVL((
+        SELECT TO_CHAR(ROUND(NVL(SUM(
+            CASE
+                WHEN tx.REGRTAXE = 1 THEN pr.TAXEPRI1
+                WHEN tx.REGRTAXE = 2 THEN pr.TAXEPRI2
+                WHEN tx.REGRTAXE = 3 THEN pr.TAXEPRI3
+                WHEN tx.REGRTAXE = 4 THEN pr.TAXEPRI4
+                WHEN tx.REGRTAXE = 5 THEN pr.TAXEPRI5
+                ELSE 0
+            END
+        ), 0)))
+        FROM PRIME_GARANTIE pr
+        CROSS JOIN (
+            SELECT REGRTAXE
+            FROM TYPE_TAXE
+            WHERE NATTYPTA IN ('C')
+        ) tx
+        WHERE pr.NUMEQUIT = :numQuittance
+          AND pr.CODERISQ = vr.CODERISQ
+    ), 0) AS ""montant_carte_brune"",
+
+    NVL((
+        CASE
+            WHEN (
+                SELECT COUNT(DISTINCT pr.CODERISQ)
+                FROM PRIME_GARANTIE pr
+                WHERE pr.NUMEQUIT = :numQuittance
+            ) = 1
+            THEN (
+                SELECT TO_CHAR(ROUND(SUM(
+                    CASE
+                        WHEN tx.REGRTAXE = 1 THEN q.TAXEQUI1
+                        WHEN tx.REGRTAXE = 2 THEN q.TAXEQUI2
+                        WHEN tx.REGRTAXE = 3 THEN q.TAXEQUI3
+                        WHEN tx.REGRTAXE = 4 THEN q.TAXEQUI4
+                        WHEN tx.REGRTAXE = 5 THEN q.TAXEQUI5
+                        ELSE 0
+                    END
+                )))
+                FROM QUITTANCE q
+                CROSS JOIN (
+                    SELECT REGRTAXE
+                    FROM TYPE_TAXE
+                    WHERE NATTYPTA IN ('F')
+                ) tx
+                WHERE q.NUMEQUIT = :numQuittance
+            )
+            ELSE (
+                SELECT TO_CHAR(ROUND(SUM(
+                    CASE
+                        WHEN tx.REGRTAXE = 1 THEN v.TAXEPRI1
+                        WHEN tx.REGRTAXE = 2 THEN v.TAXEPRI2
+                        WHEN tx.REGRTAXE = 3 THEN v.TAXEPRI3
+                        WHEN tx.REGRTAXE = 4 THEN v.TAXEPRI4
+                        WHEN tx.REGRTAXE = 5 THEN v.TAXEPRI5
+                        ELSE 0
+                    END
+                )))
+                FROM V_CH_AFFAIRE_GARANTIE v
+                CROSS JOIN (
+                    SELECT REGRTAXE
+                    FROM TYPE_TAXE
+                    WHERE NATTYPTA IN ('F')
+                ) tx
+                WHERE v.NUMEQUIT = :numQuittance
+                  AND v.CODERISQ = vr.CODERISQ
+            )
+        END
+    ), 0) AS ""fga"",
+
+    (
+        CASE
+            WHEN (
+                SELECT COUNT(DISTINCT pr.CODERISQ)
+                FROM PRIME_GARANTIE pr
+                WHERE pr.NUMEQUIT = :numQuittance
+            ) = 1
+            THEN (
+                SELECT TO_CHAR(NVL(MAX(q.PRIMTOTA), 0))
+                FROM QUITTANCE q
+                WHERE q.NUMEQUIT = :numQuittance
+            )
+            ELSE (
+                SELECT TO_CHAR(NVL(MAX(v.PRIMTOTA), 0))
+                FROM V_CH_AFFAIRE_GARANTIE v
+                WHERE v.NUMEQUIT = :numQuittance
+                  AND v.CODERISQ = vr.CODERISQ
+            )
+        END
+    ) AS ""montant_prime_ttc"",
+NVL(vr.NOM_AGEN  , s.RAISSOCI || ' ' || s.PRENASSU)  ""nom_assure""
+
+
+
+
 
 FROM POLICE r
 JOIN ASSURE s
-  ON s.CODEASSU = r.CODEASSU
-JOIN RISQUE vr
-  ON vr.CODEINTE = r.CODEINTE
- AND vr.NUMEPOLI = r.NUMEPOLI
- AND vr.AVENMODI = r.AVENMODI
+    ON s.CODEASSU = r.CODEASSU
+JOIN
+QUITTANCE q
+ ON q.CODEINTE = r.CODEINTE
+   AND q.NUMEPOLI = r.NUMEPOLI
 
-WHERE r.CODEINTE = :codeInte
-  AND r.NUMEPOLI = :numPolice
-  AND r.AVENMODI = :numAvenant
-  AND r.DATEECHE > SYSDATE
-";
+
+JOIN RISQUE vr
+    ON vr.CODEINTE = r.CODEINTE
+   AND vr.NUMEPOLI = r.NUMEPOLI
+   AND vr.AVENMODI = r.AVENMODI
+
+WHERE 
+   q.NUMEQUIT = :numQuittance
+  AND r.DATEECHE > SYSDATE;";
 
                 // =====================================================
                 // 5. EXECUTION DE LA REQUETE ORACLE
@@ -2546,6 +3403,7 @@ WHERE r.CODEINTE = :codeInte
                     code_compagnie = _paramAsaciData.codeCompagnie,
                     code_intermediaire = intermediaire.r_code_eAtci,
                     code_demandeur = userEdition.r_code_eAtci,
+                   // code_demandeur = "01M93H5REK7Y48TRHDGH57ZCV7",
                 };
 
 
@@ -2556,7 +3414,7 @@ WHERE r.CODEINTE = :codeInte
                 {
 
                     numero_police = row.ContainsKey("numero_police") ? row["numero_police"]?.ToString() : null,
-                    rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
+                   rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
                     code_nature_attestation = row.ContainsKey("code_nature_attestation") ? row["code_nature_attestation"]?.ToString() : null,
                     garantie = row.ContainsKey("garantie") ? row["garantie"]?.ToString() : null,
                     categorie_socio_professionnelle = row.ContainsKey("categorie_socio_professionnelle") ? row["categorie_socio_professionnelle"]?.ToString() : null,
@@ -2571,15 +3429,9 @@ WHERE r.CODEINTE = :codeInte
                     date_demande_edition = row.ContainsKey("date_demande_edition") ? row["date_demande_edition"]?.ToString() : null,
                     date_souscription = row.ContainsKey("date_souscription") ? (row["date_souscription"]?.ToString()) : null,
                     date_effet = row.ContainsKey("date_effet") ? (row["date_effet"]?.ToString()) : null,
-                  //  date_echeance = row.ContainsKey("date_echeance") ? (row["date_echeance"]?.ToString()) : null,
+                    // date_echeance = row.ContainsKey("date_echeance") ? (row["date_echeance"]?.ToString()) : null,
 
-
-
-                    date_echeance = row.ContainsKey("date_echeance")&& DateTime.TryParse(row["date_echeance"]?.ToString(), out var dateEcheance)? dateEcheance.AddDays(1).ToString("yyyy-MM-dd"): null,
-
-
-
-
+                    date_echeance = row.ContainsKey("date_echeance") && DateTime.TryParse(row["date_echeance"]?.ToString(), out var dateEcheance) ? dateEcheance.AddDays(1).ToString("yyyy-MM-dd") : null,
                     genre_vehicule = row.ContainsKey("genre_vehicule") ? row["genre_vehicule"]?.ToString() : "NA",
                     numero_immatriculation = row.ContainsKey("numero_immatriculation") ? ReplaceString(row["numero_immatriculation"]?.ToString(), caracteres) : "NA",
                     type_vehicule = row.ContainsKey("type_vehicule") ? row["type_vehicule"]?.ToString() : "NA",
@@ -2618,8 +3470,11 @@ WHERE r.CODEINTE = :codeInte
                     montant_taxes = row.ContainsKey("montant_taxes") ? row["montant_taxes"]?.ToString() : "NA",
                     montant_carte_brune = row.ContainsKey("montant_carte_brune") ? row["montant_carte_brune"]?.ToString() : "NA",
                     fga = row.ContainsKey("fga") ? row["fga"]?.ToString() : "NA",
-                    prime_rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : "NA",
-                    montant_prime_ttc = row.ContainsKey("montant_prime_ttc") ? Convert.ToInt32(row["montant_prime_ttc"] ?? 0) : 0,
+                   // prime_rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : "NA",
+                    prime_rc = "11470",
+
+                  //  montant_prime_ttc = row.ContainsKey("montant_prime_ttc") ? Convert.ToInt32(row["montant_prime_ttc"] ?? 0) : 0,
+                    montant_prime_ttc = 20000,
                     poids_total_autorise_en_charge = 3000
 
 
@@ -2640,8 +3495,9 @@ WHERE r.CODEINTE = :codeInte
                 {
                     r_user_editeur_id_fk = dataUser.r_id,
                     r_idempotency_key = idempotencyKey,
-                    r_num_avenant = body.numAvenant,
-                    r_num_police = body.numPolice,
+                    r_num_avenant = numAvenant,
+                    r_num_quittance = numQuittance,
+                    r_num_police = numPolice,
                     r_request_json = requestJson,
                     r_statut_asaci = STATUT_SOUSCRIPTION.EN_ATTENTE
                 };
@@ -2663,7 +3519,7 @@ WHERE r.CODEINTE = :codeInte
                 var result = await _ServiceAsaci.CreerSouscriptionParSucourcheAsync(idempotencyKey, bodySoucription);
 
                 if (result == null)
-                    return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path,detail: "Aucune réponse reçue de API ASACI."));
+                    return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path, detail: "Aucune réponse reçue de API ASACI."));
 
                 if (!Tools.Tools.RetourIsSucces(result.status))
                     return StatusCode(result.status, GeneraleRetour.BuildProblemResponse(new GeneraleRetour { status = result.status, detail = result.detail }, instance: HttpContext.Request.Path));
@@ -2720,7 +3576,7 @@ WHERE r.CODEINTE = :codeInte
         [HttpGet("souscriptions/{requestId}/lien")]
         public async Task<IActionResult> RegenererLeLienMagic([FromRoute] string requestId)
         {
-            string _desc_route = "Régenerer le lien magic" ;
+            string _desc_route = "Régenerer le lien magic";
 
             try
             {
@@ -2733,11 +3589,11 @@ WHERE r.CODEINTE = :codeInte
                 var req = await _dbContext.t_requete_edition
                     .FirstOrDefaultAsync(r => r.r_requete_id == requestId);
 
-                 if (req == null)
+                if (req == null)
                     return NotFound(GeneraleRetour.BuildNotFound(detail: "Requête introuvable", instance: HttpContext.Request.Path));
 
-               
-             
+
+
                 var result = await _ServiceAsaci.RegenererLienSouscriptionAsync(requestId);
 
                 if (result == null)
@@ -2771,7 +3627,7 @@ WHERE r.CODEINTE = :codeInte
 
                 return Ok(dt);
             }
-          
+
             catch (Exception ex)
             {
                 _logger.LogError($"[EndPoint {_desc_route}] ===============================>{ex.Message}");
@@ -2822,7 +3678,7 @@ WHERE r.CODEINTE = :codeInte
                 _dbContext.t_requete_edition.Update(req);
 
 
-                return Ok();
+                return Ok(res_data);
             }
 
             catch (Exception ex)
@@ -2874,8 +3730,8 @@ WHERE r.CODEINTE = :codeInte
                 req.r_ref_paiement = res_data.payment_reference;
                 req.r_montant_paiement = res_data.amount;
                 _dbContext.t_requete_edition.Update(req);
-                
-                
+
+
                 return Ok();
             }
 
@@ -2887,7 +3743,56 @@ WHERE r.CODEINTE = :codeInte
         }
 
 
+        [Authorize]
+        [HttpGet("souscriptions/{requestId}/statut")]
+        public async Task<IActionResult> SuivreLeStatut([FromRoute] string requestId)
+        {
+            string _desc_route = "Suivre le statut de la demande";
 
+            try
+            {
+
+                t_user dataUser = GetInfoUser();
+
+                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Faire une souscription");
+
+
+                var req = await _dbContext.t_requete_edition
+                    .FirstOrDefaultAsync(r => r.r_requete_id == requestId);
+
+                if (req == null)
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "Requête introuvable", instance: HttpContext.Request.Path));
+
+
+
+                var result = await _ServiceAsaci.SuivreStatutAsync(requestId);
+
+                if (result == null)
+                    return StatusCode(502, "Aucune réponse reçue de PPGateway.");
+
+
+                if (!Tools.Tools.RetourIsSucces(result.status))
+                    return StatusCode(result.status, GeneraleRetour.BuildProblemResponse(new GeneraleRetour { status = result.status, detail = result.detail }, instance: HttpContext.Request.Path));
+
+                var res_data = JsonConvert.DeserializeObject<StatutDemandeResponseDto>(result.data);
+
+                if (res_data == null)
+                    return StatusCode(502, "Réponse de succès PPGateway invalide.");
+
+
+                req.r_statut_asaci = res_data.status;
+                _dbContext.t_requete_edition.Update(req);
+
+
+                return Ok(res_data);
+            }
+
+            catch (Exception ex)
+            {
+                _logger.LogError($"[EndPoint {_desc_route}] ===============================>{ex.Message}");
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path));
+            }
+        }
 
 
 
@@ -2936,13 +3841,13 @@ WHERE r.CODEINTE = :codeInte
                         var d = await _dbContext.t_requete_edition_ligne
                      .FirstOrDefaultAsync(r => r.r_id_requete_edition_fk == req.r_id && r.r_numero_immatriculation == certificate.licence_plate);
 
-                      if (!(d == null))
+                        if (!(d == null))
                         {
                             d.r_lien_attestation = certificate.download_link;
                             _dbContext.t_requete_edition_ligne.Update(d);
 
                         }
-                    
+
                     }
 
 
@@ -2954,7 +3859,7 @@ WHERE r.CODEINTE = :codeInte
 
                 _dbContext.SaveChanges();
 
-                return Ok();
+                return Ok(res_data.certificates);
             }
 
             catch (Exception ex)

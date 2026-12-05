@@ -4,6 +4,7 @@
     {
         public bool operationStatus { get; set; }
         public string data { get; set; }
+
         public string erreur { get; set; }
         public int status { get; set; }
     }
