@@ -23,6 +23,7 @@ using print_attestation.Model;
 using print_attestation.ScopeAttribute;
 using print_attestation.Security;
 using print_attestation.Services;
+using print_attestation.Services.print_attestation.Services;
 using QuestPDF;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -50,6 +51,7 @@ namespace print_attestation.Controllers
         private readonly ZipAttestationService _service;
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ParamAppSettings _param_app_settings;
+        private readonly StatutSouscriptionService _statutService;
 
         private readonly ParamAsaci _paramAsaciData;
 
@@ -60,7 +62,7 @@ namespace print_attestation.Controllers
             IOptions<ParamMessage> paramdata, IOptions<ParamAppSettings> param_app_settings, IOptions<ParamAsaci> paramAsaciData, IConfiguration configuration,
             IWebHostEnvironment env, ILogger<askController> logger, IOracleService oracleService,
          ZipJobManager manager,
-       ZipAttestationService service, IServiceScopeFactory scopeFactory, IMapper mapper)
+       ZipAttestationService service, IServiceScopeFactory scopeFactory, IMapper mapper, StatutSouscriptionService statutService)
         {
             _configuration = configuration;
             _ServiceAsaci = ServiceAsaci;
@@ -76,7 +78,7 @@ namespace print_attestation.Controllers
             _service = service;
             _scopeFactory = scopeFactory;
             _mapper = mapper;
-
+            _statutService = statutService;
 
 
 
@@ -1916,11 +1918,17 @@ namespace print_attestation.Controllers
             {
                 t_user dataUser = GetInfoUser();
 
+
+
+
                 // Validation pagination
                 if (page < 1) page = 1;
                 if (limit < 1) limit = 100;
 
                 descRoute = $"Liste des polices (page {page}, limit {limit})";
+
+                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_LISTE_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Consulter la liste des polices");
+
 
                 int offset = (page - 1) * limit;
                 int maxRow = offset + limit;
@@ -1970,7 +1978,7 @@ namespace print_attestation.Controllers
                     dateDebut.Value.Date > dateFin.Value.Date)
                 {
                     return BadRequest(GeneraleRetour.BuildBadRequest(detail: "La date de début ne peut pas être supérieure à la date de fin.", instance: HttpContext.Request.Path));
-                 }
+                }
 
 
                 // Requête de comptage
@@ -2119,10 +2127,14 @@ namespace print_attestation.Controllers
             {
                 t_user dataUser = GetInfoUser();
 
+                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_DETAIL_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Consulter le détail de la police : {numQuittance}");
+
+
                 if (string.IsNullOrWhiteSpace(numQuittance))
                 {
                     return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Le numéro de quittance est obligatoire.", instance: HttpContext.Request.Path));
                 }
+
 
                 // ==========================================
                 // 1. RECHERCHE DES INFORMATIONS DE QUITTANCE
@@ -2262,9 +2274,9 @@ namespace print_attestation.Controllers
             {
 
                 _logger.LogError(ex, "[EndPoint {Route}] Erreur lors de la récupération du détail de la police", descRoute);
-          
+
                 return StatusCode(500, GeneraleRetour.BuildProblemResponse500(detail: "Une erreur est survenue lors de la récupération de la police.", instance: HttpContext.Request.Path));
-             
+
             }
         }
 
@@ -2272,11 +2284,13 @@ namespace print_attestation.Controllers
 
         [Authorize]
         [HttpGet("polices/{numQuittance}/vehicules")]
-        public async Task<IActionResult> GetDetailQuittanceVehicules([FromRoute] string numQuittance,[FromQuery] int page = 1,[FromQuery] int limit = 1000,[FromQuery] string? search = null)
+        public async Task<IActionResult> GetDetailQuittanceVehicules([FromRoute] string numQuittance, [FromQuery] int page = 1, [FromQuery] int limit = 1000, [FromQuery] string? search = null)
         {
             string descRoute = $"Détail des véhicules de la quittance {numQuittance} (page {page}, limit {limit})";
             try
             {
+
+
                 // 1. Validation des paramètres
                 if (string.IsNullOrWhiteSpace(numQuittance))
                     return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Le numéro de quittance est obligatoire.", instance: HttpContext.Request.Path));
@@ -2284,7 +2298,7 @@ namespace print_attestation.Controllers
 
                 if (page < 1) page = 1;
                 if (limit < 1) limit = 1000;
-               
+
                 descRoute = $"Détail des véhicules de la quittance {numQuittance} (page {page}, limit {limit})";
 
 
@@ -2293,6 +2307,8 @@ namespace print_attestation.Controllers
 
                 // 2. Informations utilisateur
                 t_user dataUser = GetInfoUser();
+                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_DETAIL_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Consulter la liste des véhicules (page {page}, limit {limit} de la police : {numQuittance}");
+
 
                 // 3. Récupération des informations de la quittance
                 string sqlQuittance = @"
@@ -2462,6 +2478,10 @@ SELECT
 
     vr.MARQVEHI AS ""marque_vehicule"",
 
+    NVL(vr.CYLIVEHI, 0) AS ""cylindree"",
+
+    NVL(vr.PUISVEHI, 0) AS ""puissance_fiscale"",
+
     NVL(vr.NUMECHAS, 'NA') AS ""numero_chassi"",
 
     NVL(vr.NUMEMOTE, 'NA') AS ""numero_moteur"",
@@ -2479,6 +2499,8 @@ SELECT
     NVL(s.MAILASSU, 'na@gmail.com') AS ""adresse_mail_assure"",
 
     NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
+
+ 
 
     NVL((
         SELECT MAX(md.CODEDEST)
@@ -2752,9 +2774,12 @@ WHERE vr.CODEINTE = :codeInte
                                 : Convert.ToString(value);
                         }
 
+
                         listeVehicules.Add(new risqueResponseDto
                         {
                             nomAssure = GetText("nom_assure"),
+                            cylindree = GetText("cylindree"),
+                            puissanceFiscale = GetText("puissance_fiscale"),
                             marqueVehicule = GetText("marque_vehicule"),
                             typeVehicule = GetText("type_vehicule"),
                             numImmatriculation = GetText("numero_immatriculation"),
@@ -2817,7 +2842,7 @@ WHERE vr.CODEINTE = :codeInte
             {
                 _logger.LogError(ex, "[EndPoint {Route}] Erreur inattendue", descRoute);
                 return StatusCode(500, GeneraleRetour.BuildProblemResponse500(detail: "Une erreur est survenue lors de la récupération des véhicules.", instance: HttpContext.Request.Path));
-              
+
             }
         }
 
@@ -2837,7 +2862,6 @@ WHERE vr.CODEINTE = :codeInte
 
                 t_user dataUser = GetInfoUser();
 
-                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: "Faire une souscription");
 
                 if (body == null)
                 {
@@ -2854,7 +2878,8 @@ WHERE vr.CODEINTE = :codeInte
                     );
                 }
 
-              
+                await _traceService.TraceActionAsync(TYPE_ACTION.FAIRE_UNE_SOUCRIPTION, userId: dataUser.r_id, userEmail: dataUser.r_email, description: "Faire une souscription de la police : quittance : " + body.numQuittance);
+
 
                 int UserId = 0;
 
@@ -2893,7 +2918,7 @@ WHERE vr.CODEINTE = :codeInte
                 if (rowsQuittance == null || !rowsQuittance.Any())
                 {
                     return NotFound(GeneraleRetour.BuildNotFound(detail: "Aucune quittance trouvée.", instance: HttpContext.Request.Path));
-                  }
+                }
 
                 var rowQuittance = rowsQuittance.First();
 
@@ -3157,6 +3182,10 @@ NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
     TO_CHAR(ROUND(NVL(vr.CAPRIS02, 0)))
         AS ""valeur_venale"",
 
+ NVL(vr.CYLIVEHI, 0) AS ""cylindree"",
+
+    NVL(vr.PUISVEHI, 0) AS ""puissance_fiscale"",
+
     NVL((
         SELECT MAX(md.CODEDEST)
         FROM EDI_MATRICE md
@@ -3403,7 +3432,7 @@ WHERE
                     code_compagnie = _paramAsaciData.codeCompagnie,
                     code_intermediaire = intermediaire.r_code_eAtci,
                     code_demandeur = userEdition.r_code_eAtci,
-                   // code_demandeur = "01M93H5REK7Y48TRHDGH57ZCV7",
+                    // code_demandeur = "01M93H5REK7Y48TRHDGH57ZCV7",
                 };
 
 
@@ -3414,7 +3443,7 @@ WHERE
                 {
 
                     numero_police = row.ContainsKey("numero_police") ? row["numero_police"]?.ToString() : null,
-                   rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
+                    rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
                     code_nature_attestation = row.ContainsKey("code_nature_attestation") ? row["code_nature_attestation"]?.ToString() : null,
                     garantie = row.ContainsKey("garantie") ? row["garantie"]?.ToString() : null,
                     categorie_socio_professionnelle = row.ContainsKey("categorie_socio_professionnelle") ? row["categorie_socio_professionnelle"]?.ToString() : null,
@@ -3440,6 +3469,8 @@ WHERE
                     usage_vehicule = row.ContainsKey("usage_vehicule") ? row["usage_vehicule"]?.ToString() : "NA",
                     source_energie = row.ContainsKey("source_energie") ? row["source_energie"]?.ToString() : "NA",
                     marque_vehicule = row.ContainsKey("marque_vehicule") ? row["marque_vehicule"]?.ToString() : "NA",
+                    cylindree = row.ContainsKey("cylindree") ? row["cylindree"]?.ToString() : "NA",
+                    puissance_fiscale = row.ContainsKey("puissance_fiscale") ? row["puissance_fiscale"]?.ToString() : "NA",
                     numero_chassis = row.ContainsKey("numero_chassis") ? row["numero_chassis"]?.ToString() : "NA",
                     numero_moteur = row.ContainsKey("numero_moteur") ? row["numero_moteur"]?.ToString() : "NA",
                     numero_carte_brune_physique = row.ContainsKey("numero_carte_brune_physique") ? row["numero_carte_brune_physique"]?.ToString() : "NA",
@@ -3470,15 +3501,9 @@ WHERE
                     montant_taxes = row.ContainsKey("montant_taxes") ? row["montant_taxes"]?.ToString() : "NA",
                     montant_carte_brune = row.ContainsKey("montant_carte_brune") ? row["montant_carte_brune"]?.ToString() : "NA",
                     fga = row.ContainsKey("fga") ? row["fga"]?.ToString() : "NA",
-                   // prime_rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : "NA",
-                    prime_rc = "11470",
-
-                  //  montant_prime_ttc = row.ContainsKey("montant_prime_ttc") ? Convert.ToInt32(row["montant_prime_ttc"] ?? 0) : 0,
-                    montant_prime_ttc = 20000,
-                    poids_total_autorise_en_charge = 3000
-
-
-
+                    prime_rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : "NA",
+                    montant_prime_ttc = row.ContainsKey("montant_prime_ttc") ? Convert.ToInt32(row["montant_prime_ttc"] ?? 0) : 0,
+                    poids_total_autorise_en_charge = row.ContainsKey("charge_utile") ? (Convert.ToInt32(row["charge_utile"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["charge_utile"])) : 1
 
                 }).ToList();
 
@@ -3583,7 +3608,7 @@ WHERE
 
                 t_user dataUser = GetInfoUser();
 
-                await _traceService.TraceActionAsync(TYPE_ACTION.REGENERER_LIEN_MAGIC, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Faire une souscription");
+                await _traceService.TraceActionAsync(TYPE_ACTION.REGENERER_LIEN_MAGIC, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Regenerer le lien magic requestId : {requestId}");
 
 
                 var req = await _dbContext.t_requete_edition
@@ -3649,7 +3674,7 @@ WHERE
 
                 t_user dataUser = GetInfoUser();
 
-                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Faire une souscription");
+                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_DEMANDE_SOUCRIPTION, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Consulter la demande de souscription requestId : {requestId}");
 
 
                 var req = await _dbContext.t_requete_edition
@@ -3700,7 +3725,7 @@ WHERE
 
                 t_user dataUser = GetInfoUser();
 
-                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Faire une souscription");
+                await _traceService.TraceActionAsync(TYPE_ACTION.OBTENIR_LIEN_PAIEMENT, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Obtenir le lien de paiement requestId : {requestId}");
 
 
                 var req = await _dbContext.t_requete_edition
@@ -3754,7 +3779,7 @@ WHERE
 
                 t_user dataUser = GetInfoUser();
 
-                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Faire une souscription");
+                await _traceService.TraceActionAsync(TYPE_ACTION.STATUT_SOUSCRIPTION, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Suivre le statut de la souscription requestId : {requestId}");
 
 
                 var req = await _dbContext.t_requete_edition
@@ -3807,7 +3832,7 @@ WHERE
 
                 t_user dataUser = GetInfoUser();
 
-                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Faire une souscription");
+                await _traceService.TraceActionAsync(TYPE_ACTION.OBTENIR_LES_ATTESTATIONS, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Obtenir les attestations de la demande requestId : {requestId}");
 
 
                 var req = await _dbContext.t_requete_edition
@@ -3869,6 +3894,110 @@ WHERE
             }
         }
 
+        [HttpGet("souscriptions/statut/sse/{requestId}")]
+        public async Task GetStatutSoucriptionSse( string requestId)
+        {
+            var cancellationToken = HttpContext.RequestAborted;
+
+            Response.ContentType = "text/event-stream";
+            Response.Headers["Cache-Control"] = "no-cache";
+            Response.Headers["Connection"] = "keep-alive";
+            Response.Headers["X-Accel-Buffering"] = "no";
+
+            // Vérifier que la demande existe
+            var existe = await _dbContext.t_requete_edition
+                .AsNoTracking()
+                .AnyAsync(
+                    x => x.r_requete_id == requestId,
+                    cancellationToken
+                );
+
+            if (!existe)
+            {
+                Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
+            // Envoyer un événement SSE
+            async Task SendEvent(string type, object data)
+            {
+                var json = JsonConvert.SerializeObject(data);
+
+                await Response.WriteAsync(
+                    $"event: {type}\n" +
+                    $"data: {json}\n\n",
+                    cancellationToken
+                );
+
+                await Response.Body.FlushAsync(cancellationToken);
+            }
+
+            string dernierStatut = null;
+
+            try
+            {
+                // Première lecture immédiate, puis toutes les 2 secondes
+                while (!cancellationToken.IsCancellationRequested)
+                {
+                    var statutActuel = await _dbContext.t_requete_edition
+                        .AsNoTracking()
+                        .Where(x => x.r_requete_id == requestId)
+                        .Select(x => new
+                        {
+                            statut = x.r_statut_asaci,
+                            responseJson = x.r_response_statut_json
+                        })
+                        .FirstOrDefaultAsync(cancellationToken);
+
+                    // La demande a été supprimée
+                    if (statutActuel == null)
+                    {
+                        await SendEvent("error", new
+                        {
+                            request_id = requestId,
+                            message = "La demande est introuvable."
+                        });
+
+                        break;
+                    }
+
+                    // Envoyer uniquement si le statut a changé
+                    if (!string.Equals(
+                        dernierStatut,
+                        statutActuel.statut,
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        dernierStatut = statutActuel.statut;
+
+                        var evenement = _statutService.ConstruireEvenement(requestId, statutActuel.statut, statutActuel.responseJson);
+
+                        await SendEvent("status", evenement);
+
+                        // Fermer uniquement pour les statuts finaux
+                        if (_statutService.EstStatutFinal(statutActuel.statut))
+                        {
+                            await SendEvent("complete", evenement);
+                            break;
+                        }
+                    }
+
+                    await Task.Delay(
+                        TimeSpan.FromSeconds(2),
+                        cancellationToken
+                    );
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Le client a fermé la connexion
+            }
+            catch (Exception ex)
+            {
+                // Journaliser l'erreur côté serveur
+                // Ne pas exposer les détails techniques au client
+                // Ajouter ici votre ILogger si disponible
+            }
+        }
 
         [NonAction]
         private async Task<bool> HasAccessToJob(t_job jobRec, t_user user)

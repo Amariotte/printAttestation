@@ -1,0 +1,149 @@
+﻿namespace print_attestation.Services
+{
+
+    using Dtos.AsaciDto.Response;
+    using Interface;
+    using Microsoft.Extensions.DependencyInjection;
+    using Microsoft.Extensions.Hosting;
+    using Newtonsoft.Json;
+    using Newtonsoft.Json.Linq;
+
+    public class GetAttestationBackgroundService : BackgroundService
+    {
+        private readonly IServiceScopeFactory _scopeFactory;
+        private readonly ILogger<GetAttestationBackgroundService> _logger;
+
+        // Fréquence de vérification
+        private readonly TimeSpan _intervalle = TimeSpan.FromSeconds(30);
+
+
+        public GetAttestationBackgroundService( IServiceScopeFactory scopeFactory,ILogger<GetAttestationBackgroundService> logger)
+        {
+            _scopeFactory = scopeFactory;
+            _logger = logger;
+        }
+
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            _logger.LogInformation("Service automatique de suivi des souscriptions démarré.");
+
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                try
+                {
+                    await TraiterDemandesAsync(stoppingToken);
+                }
+                catch (OperationCanceledException)
+                    when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(
+                        ex,"Erreur pendant le traitement automatique des demandes.");
+                }
+
+                try
+                {
+                    await Task.Delay(_intervalle, stoppingToken);
+                }
+                catch (OperationCanceledException)
+                    when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+            }
+
+            _logger.LogInformation(
+                "Service automatique de suivi arrêté.");
+        }
+
+        private async Task TraiterDemandesAsync( CancellationToken cancellationToken)
+        {
+            using var scope = _scopeFactory.CreateScope();
+
+            var repository = scope.ServiceProvider.GetRequiredService<ISuiviSouscriptionRepository>();
+
+            var serviceAsaci = scope.ServiceProvider.GetRequiredService<ServiceAsaci>();
+
+            var demandes = await repository.GetDemandesARecupererAttestationAsync();
+
+            _logger.LogInformation( "{Nombre} demande(s) à contrôler.",demandes.Count);
+
+            foreach (var requestId in demandes)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                try
+                {
+                    await RecupererAttestationsAsync(requestId, serviceAsaci, repository,cancellationToken);
+                }
+                catch (OperationCanceledException)
+                    when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError( ex,"Erreur de suivi pour {RequestId}", requestId);
+                }
+            }
+        }
+
+     
+        private async Task RecupererAttestationsAsync(
+            string requestId,
+            ServiceAsaci serviceAsaci,
+            ISuiviSouscriptionRepository repository,
+            CancellationToken cancellationToken)
+        {
+            _logger.LogInformation(
+                "Recherche des attestations pour {RequestId}",
+                requestId);
+
+            var retourAttestations =
+                await serviceAsaci.ListerAttestationsAsync(requestId);
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (retourAttestations.status != 200 &&
+                retourAttestations.status != 201)
+            {
+                _logger.LogWarning(
+                    "Erreur récupération attestations {RequestId} : {Detail}",
+                    requestId,
+                    retourAttestations.detail);
+
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(retourAttestations.data))
+                return;
+
+            try
+            {
+                var json = JsonConvert.DeserializeObject<VerificationAttestationResponse>(retourAttestations.data);
+
+                bool available = json.available;
+
+                if (!available)
+                {
+                    _logger.LogInformation("Attestations pas encore disponibles : {RequestId}",requestId);
+                    // La demande restera dans la liste à contrôler.
+                    return;
+                }
+
+                // Enregistrement de la réponse complète
+                await repository.EnregistrerAttestationsAsync(requestId, json.certificates ?? []);
+
+                _logger.LogInformation("Attestations récupérées et enregistrées : {RequestId}", requestId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError( ex, "Erreur traitement attestations : {RequestId}",requestId);
+            }
+        }
+    }
+
+}

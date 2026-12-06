@@ -31,4 +31,22 @@
         public DateTime? at { get; set; }
     }
 
+
+
+    public class StatutSseDto
+    {
+        public string requestId { get; set; }
+
+        public string statut { get; set; }
+
+        public string message { get; set; }
+
+        public string action { get; set; }
+
+        public bool estFinal { get; set; }
+
+        public DateTime dateVerification { get; set; }
+    }
+
+
 }

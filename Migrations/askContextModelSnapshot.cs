@@ -618,6 +618,9 @@ namespace print_attestation.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("r_id"));
 
+                    b.Property<bool?>("r_attestations_recuperees")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<DateTime?>("r_created_at")
                         .HasColumnType("datetime(6)");
 
@@ -668,6 +671,9 @@ namespace print_attestation.Migrations
                         .HasColumnType("longtext");
 
                     b.Property<string>("r_response_json")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_response_statut_json")
                         .HasColumnType("longtext");
 
                     b.Property<string>("r_statut_asaci")

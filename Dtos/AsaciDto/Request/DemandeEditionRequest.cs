@@ -18,6 +18,9 @@ public class DemandeEditionRequest
 
     public string type_vehicule { get; set; } = string.Empty;
 
+    public string puissance_fiscale { get; set; } = string.Empty;
+    public string cylindree { get; set; } = string.Empty;
+
     public string model_vehicule { get; set; } = string.Empty;
 
     public string categorie_vehicule { get; set; } = string.Empty;

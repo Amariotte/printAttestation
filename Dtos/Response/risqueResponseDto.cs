@@ -10,6 +10,8 @@ namespace print_attestation.Dtos.Response
         public string? nomAssure { get; set; }
 
         public string? marqueVehicule { get; set; }
+        public string? puissanceFiscale { get; set; }
+        public string? cylindree { get; set; }
         public string? typeVehicule { get; set; }
         public string? numImmatriculation { get; set; }
         public string? numChassis { get; set; }

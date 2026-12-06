@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using System.Threading.RateLimiting;
-using print_attestation.Implementation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -12,9 +11,11 @@ using Newtonsoft.Json;
 using OracleApi.Services;
 using print_attestation.ContextDb;
 using print_attestation.Dtos.General;
+using print_attestation.Implementation;
 using print_attestation.Interface;
 using print_attestation.ScopeAttribute;
 using print_attestation.Services;
+using print_attestation.Services.print_attestation.Services;
 using Serilog;
 
 
@@ -134,8 +135,13 @@ namespace ask
             builder.Services.AddScoped<TraceService>();
             builder.Services.AddSingleton<ZipJobManager>();
             builder.Services.AddScoped<ZipAttestationService>();
+            builder.Services.AddScoped<StatutSouscriptionService>();
             builder.Services.AddHttpClient();
-            
+
+            builder.Services.AddScoped<ISuiviSouscriptionRepository, SuiviSouscriptionRepository>();
+            builder.Services.AddHostedService<GetStatutBackgroundService>();
+            builder.Services.AddHostedService<GetAttestationBackgroundService>();
+
             Log.Logger = new LoggerConfiguration()
                 .ReadFrom.Configuration(builder.Configuration)
                 .WriteTo.Console() // Pour la sortie console

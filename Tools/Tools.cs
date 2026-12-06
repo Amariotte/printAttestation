@@ -14,21 +14,7 @@ namespace print_attestation.Tools
     {
 
   
-        public static string Generatechiffrealeatoire(int nbre)
-        {
-            // Création d'une instance de Random
-            Random random = new Random();
-            string nb = "";
-            // Génération de trois chiffres aléatoires
-            for (int i = 0; i < nbre; i++)
-            {
-                int digit1 = random.Next(0, 10);
-                nb += digit1;
-            }
-
-            return nb;
-        }
-
+       
         /// <summary>
         /// Génère un mot de passe aléatoire sécurisé
         /// </summary>
@@ -109,17 +95,7 @@ namespace print_attestation.Tools
             return new string(array);
         }
 
-        public static string FirstNotNullOrEmpty(params string?[] values)
-        {
-            foreach (var val in values)
-            {
-                if (!string.IsNullOrEmpty(val))
-                    return val;
-            }
-            return "";
-        }
-
-
+     
 
         public static bool IsValidSearchKey(string key)
         {
