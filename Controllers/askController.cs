@@ -1945,19 +1945,19 @@ namespace print_attestation.Controllers
                 }
 
                 // Construction des conditions
-                string whereSql = " WHERE p.CODECATE LIKE '4%' AND q.CODTYPQU = 'C' AND q.NUMEQUIT > 0  ";
+                string whereSql = " WHERE q.CODECATE LIKE '4%' AND q.CODTYPQU = 'C' AND q.NUMEQUIT > 0  ";
 
                 var parameters = new Dictionary<string, object>();
 
                 if (numPolice.HasValue)
                 {
-                    whereSql += " AND p.NUMEPOLI = :numPolice";
+                    whereSql += " AND q.NUMEPOLI = :numPolice";
                     parameters.Add(":numPolice", numPolice.Value);
                 }
 
                 if (!string.IsNullOrWhiteSpace(codeIntermediaire))
                 {
-                    whereSql += " AND p.CODEINTE = :codeIntermediaire";
+                    whereSql += " AND q.CODEINTE = :codeIntermediaire";
                     parameters.Add(":codeIntermediaire", codeIntermediaire);
                 }
 
@@ -1984,12 +1984,9 @@ namespace print_attestation.Controllers
                 // Requête de comptage
                 string sqlCount = @"
             SELECT COUNT(*) AS NB
-            FROM POLICE p
-            LEFT JOIN ASSURE a ON p.CODEASSU = a.CODEASSU
-            LEFT JOIN QUITTANCE q
-                ON q.NUMEPOLI = p.NUMEPOLI
-                AND q.CODEINTE = p.CODEINTE
-                AND q.NUMEAVEN = p.AVENMODI
+            FROM QUITTANCE q
+            LEFT JOIN ASSURE a
+ON q.CODEASSU = a.CODEASSU
             " + whereSql;
 
                 // Requête paginée Oracle
@@ -1999,30 +1996,26 @@ namespace print_attestation.Controllers
                 SELECT t.*, ROWNUM rn
                 FROM (
                     SELECT
-                        p.CODEINTE,
-                        p.NUMEPOLI,
-                        p.AVENMODI,
-                        p.CODECATE,
-                        p.DATEEFFE,
-                        p.DATEECHE,
-                        a.ADRASSAR,
-                        q.PRIMNETT,
-                        q.PRIMTOTA,
-                        q.NUMEQUIT,
-                        a.RAISSOCI,
-                        q.CREE__LE,
-                        i.RAISOCIN
-                    FROM POLICE p
-                    LEFT JOIN ASSURE a
-                        ON p.CODEASSU = a.CODEASSU
-                    LEFT JOIN QUITTANCE q
-                        ON q.NUMEPOLI = p.NUMEPOLI
-                        AND q.CODEINTE = p.CODEINTE
-                        AND q.NUMEAVEN = p.AVENMODI
-                    LEFT JOIN INTERMEDIAIRE i
-                        ON p.CODEINTE = i.CODEINTE
+     q.CODEINTE,
+     q.NUMEPOLI,
+     q.NUMEAVEN,
+     q.CODECATE,
+     q.DATEEFFE,
+     q.DATEECHE,
+     a.ADRASSAR,
+     q.PRIMNETT,
+     q.PRIMTOTA,
+     q.NUMEQUIT,
+     TRIM(a.RAISSOCI || ' ' || a.PRENASSU) AS ""NOM_SOUSCRIPTEUR"",
+     q.CREE__LE,
+     i.RAISOCIN
+ FROM QUITTANCE q
+ LEFT JOIN ASSURE a
+     ON q.CODEASSU = a.CODEASSU
+ LEFT JOIN INTERMEDIAIRE i
+     ON q.CODEINTE = i.CODEINTE
                     " + whereSql + @"
-                   ORDER BY q.CREE__LE DESC NULLS LAST, p.NUMEPOLI DESC
+                   ORDER BY q.CREE__LE DESC NULLS LAST, q.NUMEPOLI DESC
                 ) t
                 WHERE ROWNUM <= :maxRow
             )
@@ -2078,8 +2071,8 @@ namespace print_attestation.Controllers
                     numQuittance = row.ContainsKey("NUMEQUIT") ? row["NUMEQUIT"]?.ToString() : null,
                     primeNette = row.ContainsKey("PRIMNETT") && row["PRIMNETT"] != null ? Convert.ToDecimal(row["PRIMNETT"]) : null,
                     primeTotale = row.ContainsKey("PRIMTOTA") && row["PRIMTOTA"] != null ? Convert.ToDecimal(row["PRIMTOTA"]) : null,
-                    nomAssure = row.ContainsKey("RAISSOCI") ? row["RAISSOCI"]?.ToString() : null,
-                    numAvenant = row.ContainsKey("AVENMODI") ? row["AVENMODI"]?.ToString() : null,
+                    nomAssure = row.ContainsKey("NOM_SOUSCRIPTEUR") ? row["NOM_SOUSCRIPTEUR"]?.ToString() : null,
+                    numAvenant = row.ContainsKey("NUMEAVEN") ? row["NUMEAVEN"]?.ToString() : null,
                     nomIntermediaire = row.ContainsKey("RAISOCIN") ? row["RAISOCIN"]?.ToString() : null,
                     codeIntermediaire = row.ContainsKey("CODEINTE") ? row["CODEINTE"]?.ToString() : null
 
@@ -2149,20 +2142,17 @@ namespace print_attestation.Controllers
                 q.PRIMNETT,
                 q.PRIMTOTA,
                 q.CREE__LE,
-                p.CODECATE,
-                p.DATEEFFE,
-                p.DATEECHE,
+                q.CODECATE,
+                q.DATEEFFE,
+                q.DATEECHE,
                 a.CODEASSU,
                 a.ADRASSAR,
                 TRIM(a.RAISSOCI || ' ' || a.PRENASSU) AS ""NOM_SOUSCRIPTEUR"",
                 i.RAISOCIN
             FROM QUITTANCE q
-            LEFT JOIN POLICE p
-                ON q.NUMEPOLI = p.NUMEPOLI
-                AND q.CODEINTE = p.CODEINTE
-                AND q.NUMEAVEN = p.AVENMODI
+          
             LEFT JOIN ASSURE a
-                ON p.CODEASSU = a.CODEASSU
+                ON q.CODEASSU = a.CODEASSU
             LEFT JOIN INTERMEDIAIRE i
                 ON q.CODEINTE = i.CODEINTE
             WHERE q.NUMEQUIT = :numQuittance";
@@ -2200,36 +2190,16 @@ namespace print_attestation.Controllers
 
                 var row = rows.First();
 
-                string numeroQuittance = row["NUMEQUIT"]?.ToString();
-                string numeroPolice = row["NUMEPOLI"]?.ToString();
-                string codeIntermediaire = row["CODEINTE"]?.ToString();
-                string numeroAvenant = row["NUMEAVEN"]?.ToString();
-
-                // ==========================================
-                // 2. RECHERCHE DES RISQUES / VEHICULES
-                // ==========================================
-
-                var parametersRisques = new Dictionary<string, object>
-                {
-                    { ":numEquit", numeroQuittance },
-                    { ":codeInte", codeIntermediaire },
-                    { ":numPolice", numeroPolice },
-                    { ":numAvenant", numeroAvenant }
-                };
-
-
-
-                // ==========================================
-                // 4. CONSTRUCTION DU DTO PRINCIPAL
-                // ==========================================
+            
+     
 
                 var result = new PoliceResponseDto
                 {
-                    numPolice = numeroPolice,
-                    numQuittance = numeroQuittance,
-                    numAvenant = numeroAvenant,
+                    numPolice = row["NUMEPOLI"]?.ToString(),
+                    numQuittance = row["NUMEQUIT"]?.ToString(),
+                    numAvenant = row["NUMEAVEN"]?.ToString(),
 
-                    codeIntermediaire = codeIntermediaire,
+                    codeIntermediaire = row["CODEINTE"]?.ToString(),
                     nomIntermediaire = row["RAISOCIN"]?.ToString(),
 
                     dateEffet = row["DATEEFFE"] == null ||
@@ -2318,10 +2288,7 @@ namespace print_attestation.Controllers
                 q.CODEINTE AS CODEINTE,
                 q.NUMEAVEN AS NUMEAVEN
             FROM QUITTANCE q
-            INNER JOIN POLICE p
-                ON p.NUMEPOLI = q.NUMEPOLI
-                AND p.CODEINTE = q.CODEINTE
-                AND p.AVENMODI = q.NUMEAVEN
+           
             WHERE q.NUMEquit = :numEquit
         ";
 
@@ -2359,11 +2326,11 @@ namespace print_attestation.Controllers
                 string codeIntermediaire = Convert.ToString(quittance["CODEINTE"]) ?? "";
                 string numeroAvenant = Convert.ToString(quittance["NUMEAVEN"]) ?? "";
 
+                if (string.IsNullOrWhiteSpace(numeroAvenant))
+                    numeroAvenant = "0";
+
                 // 4. Paramètres de recherche
 
-
-
-                // Paramètres de la requête
                 var parametersRisques = new Dictionary<string, object>
                 {
                     { ":numEquit", numeroQuittance },
@@ -3013,12 +2980,12 @@ SELECT TO_CHAR(SYSDATE, 'YYYY-MM-DD') AS ""date_demande_edition"",
         AS ""date_souscription"",
 
     CASE
-        WHEN r.DATEEFFE < SYSDATE
+        WHEN q.DATEEFFE < SYSDATE
         THEN TO_CHAR(SYSDATE, 'YYYY-MM-DD')
-        ELSE TO_CHAR(r.DATEEFFE, 'YYYY-MM-DD')
+        ELSE TO_CHAR(q.DATEEFFE, 'YYYY-MM-DD')
     END AS ""date_effet"",
 
-    TO_CHAR(r.DATEECHE, 'YYYY-MM-DD')
+    TO_CHAR(q.DATEECHE, 'YYYY-MM-DD')
         AS ""date_echeance"",
 
     NVL((
@@ -3083,7 +3050,7 @@ SELECT TO_CHAR(SYSDATE, 'YYYY-MM-DD') AS ""date_demande_edition"",
     NVL((
         SELECT MAX(i.RAISOCIN)
         FROM INTERMEDIAIRE i
-        WHERE i.CODEINTE = NVL(r.CODINTGE, r.CODEINTE)
+        WHERE i.CODEINTE =  q.CODEINTE
     ), 'NA') AS ""bureau_enregistreur"",
 
     TRIM(s.RAISSOCI || ' ' || s.PRENASSU)
@@ -3111,7 +3078,7 @@ SELECT TO_CHAR(SYSDATE, 'YYYY-MM-DD') AS ""date_demande_edition"",
           AND md.CODESOUR = s.GENRASSU
     ), 'NA') AS ""type_assure"",
 
-    r.CODEINTE || '/' || r.NUMEPOLI
+    q.CODEINTE || '/' || q.NUMEPOLI
         AS ""numero_police"",
 
     NVL(s.TELPORAS, s.TELEASSU)
@@ -3135,16 +3102,16 @@ NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
         FROM INTERMEDIAIRE i
         JOIN TYPE_INTERMEDIAIRE ti
           ON ti.CODTYPIN = i.CODTYPIN
-        WHERE i.CODEINTE = r.CODEINTE
+        WHERE i.CODEINTE = q.CODEINTE
     ), 'NA') AS ""type_point_vente_compagnie"",
 
-    TO_CHAR(r.CODEINTE)
+    TO_CHAR(q.CODEINTE)
         AS ""code_point_vente_compagnie"",
 
     NVL((
         SELECT MAX(i.RAISOCIN)
         FROM INTERMEDIAIRE i
-        WHERE i.CODEINTE = r.CODEINTE
+        WHERE i.CODEINTE = q.CODEINTE
     ), 'NA') AS ""denom_point_vente"",
 
     (
@@ -3162,7 +3129,7 @@ NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
 
     'NA' AS ""garantie"",
 
-    r.CODEINTE || '/' || r.NUMEPOLI
+    q.CODEINTE || '/' || q.NUMEPOLI
         AS ""contrat"",
 
     NVL((
@@ -3195,7 +3162,7 @@ NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
               SELECT MAX(dc.NATUDOCU)
               FROM DOC_CATEGORIE dc
               WHERE dc.CODTYPDO = 'AD'
-                AND dc.CODECATE = r.CODECATE
+                AND dc.CODECATE = q.CODECATE
                 AND dc.CODE_EDI = 100
           )
     ), 'NA') AS ""code_nature_attestation"",
@@ -3383,29 +3350,22 @@ NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
             )
         END
     ) AS ""montant_prime_ttc"",
-NVL(vr.NOM_AGEN  , s.RAISSOCI || ' ' || s.PRENASSU)  ""nom_assure""
+NVL(vr.NOM_AGEN, s.RAISSOCI || ' ' || s.PRENASSU) AS ""nom_assure""
 
 
-
-
-
-FROM POLICE r
+FROM QUITTANCE q
 JOIN ASSURE s
-    ON s.CODEASSU = r.CODEASSU
-JOIN
-QUITTANCE q
- ON q.CODEINTE = r.CODEINTE
-   AND q.NUMEPOLI = r.NUMEPOLI
-
+    ON s.CODEASSU = q.CODEASSU
 
 JOIN RISQUE vr
-    ON vr.CODEINTE = r.CODEINTE
-   AND vr.NUMEPOLI = r.NUMEPOLI
-   AND vr.AVENMODI = r.AVENMODI
+    ON q.CODEINTE = vr.CODEINTE
+   AND q.NUMEPOLI = vr.NUMEPOLI
+   AND q.NUMEAVEN = vr.AVENMODI
 
 WHERE 
    q.NUMEQUIT = :numQuittance
-  AND r.DATEECHE > SYSDATE;";
+  AND q.DATEECHE > SYSDATE;
+";
 
                 // =====================================================
                 // 5. EXECUTION DE LA REQUETE ORACLE
@@ -3469,12 +3429,13 @@ WHERE
                     usage_vehicule = row.ContainsKey("usage_vehicule") ? row["usage_vehicule"]?.ToString() : "NA",
                     source_energie = row.ContainsKey("source_energie") ? row["source_energie"]?.ToString() : "NA",
                     marque_vehicule = row.ContainsKey("marque_vehicule") ? row["marque_vehicule"]?.ToString() : "NA",
-                    cylindree = row.ContainsKey("cylindree") ? row["cylindree"]?.ToString() : "NA",
+
                     puissance_fiscale = row.ContainsKey("puissance_fiscale") ? row["puissance_fiscale"]?.ToString() : "NA",
                     numero_chassis = row.ContainsKey("numero_chassis") ? row["numero_chassis"]?.ToString() : "NA",
                     numero_moteur = row.ContainsKey("numero_moteur") ? row["numero_moteur"]?.ToString() : "NA",
                     numero_carte_brune_physique = row.ContainsKey("numero_carte_brune_physique") ? row["numero_carte_brune_physique"]?.ToString() : "NA",
                     numero_rccm = row.ContainsKey("numero_rccm") ? row["numero_rccm"]?.ToString() : "NA",
+                    cylindree = (row.ContainsKey("cylindree") ? (Convert.ToInt32(row["cylindree"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["cylindree"])) : 1).ToString(),
 
                     bureau_enregistreur = row.ContainsKey("bureau_enregistreur") ? row["bureau_enregistreur"]?.ToString() : "NA",
 
@@ -3871,6 +3832,132 @@ WHERE
                             d.r_lien_attestation = certificate.download_link;
                             _dbContext.t_requete_edition_ligne.Update(d);
 
+                            // Insérer dans Oracle ATTESTATION_RISQUE après mise à jour du lien
+                            try
+                            {
+                                var insertQuery = @"
+                                    INSERT INTO ORASSADM.ATTESTATION_RISQUE
+                                    (
+                                        CODEINTE,
+                                        NUMEPOLI,
+                                        NUMEAVEN,
+                                        CODERISQ,
+                                        NUMEATTE,
+                                        DATEFFAT,
+                                        DATECHAT,
+                                        NATURISQ,
+                                        CODTYPDO,
+                                        CODEBRAN,
+                                        CODGENAU,
+                                        MARQVEHI,
+                                        TYPEVEHI,
+                                        NUMEIMMA,
+                                        NUMECHAS,
+                                        PUISVEHI,
+                                        CODEASSU,
+                                        PROPATTE,
+                                        ADREATTE,
+                                        CODEPROF,
+                                        CREE_PAR,
+                                        CREE__LE,
+                                        IMPRATTE,
+                                        ATT_A_IM,
+                                        NATUATTE,
+                                        ADRERISQ,
+                                        CODEVILL,
+                                        MAILATTE,
+                                        TELEATTE,
+                                        GENASSAT,
+                                        STATDEMA,
+                                        CODEOPER,
+                                        LIEN_PDF,
+                                        DATESOUS
+                                    )
+                                    VALUES
+                                    (
+                                        :CODEINTE,
+                                        :NUMEPOLI,
+                                        :NUMEAVEN,
+                                        :CODERISQ,
+                                        :NUMEATTE,
+                                        :DATEFFAT,
+                                        :DATECHAT,
+                                        :NATURISQ,
+                                        :CODTYPDO,
+                                        :CODEBRAN,
+                                        :CODGENAU,
+                                        :MARQVEHI,
+                                        :TYPEVEHI,
+                                        :NUMEIMMA,
+                                        :NUMECHAS,
+                                        :PUISVEHI,
+                                        :CODEASSU,
+                                        :PROPATTE,
+                                        :ADREATTE,
+                                        :CODEPROF,
+                                        :CREE_PAR,
+                                        :CREE__LE,
+                                        :IMPRATTE,
+                                        :ATT_A_IM,
+                                        :NATUATTE,
+                                        :ADRERISQ,
+                                        :CODEVILL,
+                                        :MAILATTE,
+                                        :TELEATTE,
+                                        :GENASSAT,
+                                        :STATDEMA,
+                                        :CODEOPER,
+                                        :LIEN_PDF,
+                                        :DATESOUS
+                                    )";
+
+                                var parameters = new Dictionary<string, object>
+                                {
+                                    { "CODEINTE", 1 },
+                                    { "NUMEPOLI", !string.IsNullOrEmpty(req.r_num_police) ? long.Parse(req.r_num_police) : (object)DBNull.Value },
+                                    { "NUMEAVEN", !string.IsNullOrEmpty(req.r_num_avenant) ? long.Parse(req.r_num_avenant) : 0 },
+                                    { "CODERISQ", 1001 },
+                                    { "NUMEATTE", $"AT{DateTime.Now:yyyyMMddHHmmss}" },
+                                    { "DATEFFAT", DateTime.Now },
+                                    { "DATECHAT", DateTime.Now },
+                                    { "NATURISQ", "V" },
+                                    { "CODTYPDO", "AA" },
+                                    { "CODEBRAN", 1 },
+                                    { "CODGENAU", "01" },
+                                    { "MARQVEHI", "UNKNOWN" },
+                                    { "TYPEVEHI", "UNKNOWN" },
+                                    { "NUMEIMMA", certificate.licence_plate ?? (object)DBNull.Value },
+                                    { "NUMECHAS", "UNKNOWN" },
+                                    { "PUISVEHI", 0 },
+                                    { "CODEASSU", 123456 },
+                                    { "PROPATTE", "UNKNOWN" },
+                                    { "ADREATTE", "UNKNOWN" },
+                                    { "CODEPROF", 100 },
+                                    { "CREE_PAR", "APPLICATION" },
+                                    { "CREE__LE", DateTime.Now },
+                                    { "IMPRATTE", "N" },
+                                    { "ATT_A_IM", "N" },
+                                    { "NATUATTE", "V" },
+                                    { "ADRERISQ", "UNKNOWN" },
+                                    { "CODEVILL", 1 },
+                                    { "MAILATTE", "contact@unknown.com" },
+                                    { "TELEATTE", "0000000000" },
+                                    { "GENASSAT", "PP" },
+                                    { "STATDEMA", "VALIDE" },
+                                    { "CODEOPER", "E" },
+                                    { "LIEN_PDF", certificate.download_link ?? (object)DBNull.Value },
+                                    { "DATESOUS", DateTime.Now }
+                                };
+
+                                int rowsAffected = await _oracleService.ExecuteNonQueryAsync(insertQuery, parameters);
+                                _logger.LogInformation("Attestation insérée dans Oracle : {LicencePlate}. Lignes affectées: {Count}", certificate.licence_plate, rowsAffected);
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.LogError(ex, "Erreur lors de l'insertion de l'attestation dans Oracle pour {LicencePlate}", certificate.licence_plate);
+                                // Continuer le traitement même si l'insertion Oracle échoue
+                            }
+
                         }
 
                     }
@@ -3895,7 +3982,7 @@ WHERE
         }
 
         [HttpGet("souscriptions/statut/sse/{requestId}")]
-        public async Task GetStatutSoucriptionSse( string requestId)
+        public async Task GetStatutSoucriptionSse(string requestId)
         {
             var cancellationToken = HttpContext.RequestAborted;
 

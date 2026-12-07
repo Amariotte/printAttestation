@@ -6,16 +6,19 @@ using print_attestation.ContextDb;
 using print_attestation.Dtos.AsaciDto.Response;
 using print_attestation.Enum;
 using print_attestation.Interface;
+using OracleApi.Services;
 
 public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
 {
     protected readonly askContext _context;
     private readonly ILogger<SuiviSouscriptionRepository> _logger;
+    private readonly IOracleService _oracleService;
 
-    public SuiviSouscriptionRepository( askContext context, ILogger<SuiviSouscriptionRepository> logger)
+    public SuiviSouscriptionRepository(askContext context, ILogger<SuiviSouscriptionRepository> logger, IOracleService oracleService)
     {
         _context = context;
         _logger = logger;
+        _oracleService = oracleService;
     }
 
     /// <summary>
@@ -40,7 +43,7 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
     /// <summary>
     /// Met à jour le statut de la demande.
     /// </summary>
-    public async Task MettreAJourStatutAsync( string requestId, string statut,string reponseJson)
+    public async Task MettreAJourStatutAsync(string requestId, string statut, string reponseJson)
     {
         var demande = await _context.t_requete_edition.FirstOrDefaultAsync(x => x.r_requete_id == requestId);
 
@@ -62,7 +65,7 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
         demande.r_statut_asaci = statut;
         demande.r_response_statut_json = reponseJson;
 
-  
+
         await _context.SaveChangesAsync();
     }
 
@@ -72,7 +75,7 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
 
         if (demande == null)
         {
-            _logger.LogWarning( "Demande introuvable pour les attestations : {RequestId}",requestId);
+            _logger.LogWarning("Demande introuvable pour les attestations : {RequestId}", requestId);
             return;
         }
 
@@ -84,7 +87,199 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
             if (!(d == null))
             {
                 d.r_lien_attestation = certificate.download_link;
+                d.r_num_attestation = certificate.;
                 _context.t_requete_edition_ligne.Update(d);
+
+                // Insérer dans Oracle ATTESTATION_RISQUE après mise à jour du lien
+                try
+                {
+    ,
+  
+                    var insertQuery = @"
+                        INSERT INTO ORASSADM.ATTESTATION_RISQUE
+                        (
+                            CODEINTE, NUMEPOLI, NUMEAVEN, CODERISQ, DATEFFAT, DATECHAT,
+                            INTATTLO, NATURISQ, CODTYPDO, CODEBRAN, CATERISQ, CODVILAT, CODGENAU,
+                            MARQVEHI, TYPEVEHI, NUMEIMMA, NUMECHAS, PUISVEHI, CODEASSU, PROPATTE, ADREATTE,
+                            CODEPROF, NATUDOCU, CREE_PAR, CREE__LE, IMPRATTE,
+                            ATT_A_IM, IDENPARA, NATUATTE, MARQREMO, TYPEREMO,
+                            NUMATTRE, CHASREMO, LIBERISQ, SEXERISQ, DATENAIS, CODTYPPE, NUMEPERM, DATDELPE,
+                            LIEUPERM, TYPEMOTE, NUMEMOTE, POIDVEHI, CYLIVEHI, NOMBPLAC, DATEENTR,
+                            ADRERISQ, CODEVILL, MATIINFL, FLGATTPR,
+                            CODUSAAU, CODCATDO, CODE_EDI, CODINTGE, DATESOUS, IDENATTE, NUMEBORD, CODEZONE,
+                            DATE_MEC, VALEVENA, VALENEUF, LIBPROAT, GENASSAT, MAILATTE, TELEATTE, COCASOPR,
+                            CODZONTR, BOIPOSAT, NOM_UTIL, STATDEMA, NUMATTDI, LIEN_PDF, LIEN_IMG, LIEN__QR,
+                            CODEOPER, REGICOMM, MATRREMO, ANNEREMO, CHAUTIRE
+                        )
+                        VALUES
+                        (
+                            :CODEINTE, :NUMEPOLI, :NUMEAVEN, :CODERISQ, :DATEFFAT, :DATECHAT,
+                            :INTATTLO, :NATURISQ, :CODTYPDO, :CODEBRAN, :CATERISQ, :CODVILAT, :CODGENAU,
+                            :MARQVEHI, :TYPEVEHI, :NUMEIMMA, :NUMECHAS, :PUISVEHI, :CODEASSU, :PROPATTE, :ADREATTE,
+                            :CODEPROF, :NATUDOCU, :CREE_PAR, :CREE__LE, :IMPRATTE,
+                            :ATT_A_IM, :ANCTYPDO, :ANCNATDO, :IDENPARA, :NATUATTE, :MARQREMO, :TYPEREMO,
+                            :NUMATTRE, :CHASREMO, :LIBERISQ, :SEXERISQ, :DATENAIS, :CODTYPPE, :NUMEPERM, :DATDELPE,
+                            :LIEUPERM, :TYPEMOTE, :NUMEMOTE, :POIDVEHI, :CYLIVEHI, :NOMBPLAC, :DATEENTR,
+                            :ADRERISQ, :CODEVILL, :MATIINFL, :FLGATTPR,
+                            :CODUSAAU, :CODCATDO, :CODE_EDI, :CODINTGE, :DATESOUS, :IDENATTE, :NUMEBORD, :CODEZONE,
+                            :DATE_MEC, :VALEVENA, :VALENEUF, :LIBPROAT, :GENASSAT, :MAILATTE, :TELEATTE, :COCASOPR,
+                            :CODZONTR, :BOIPOSAT, :NOM_UTIL, :STATDEMA, :NUMATTDI, :LIEN_PDF, :LIEN_IMG, :LIEN__QR,
+                            :CODEOPER, :REGICOMM, :MATRREMO, :ANNEREMO, :CHAUTIRE
+                        )";
+
+                    var now = DateTime.Now;
+                    var numepoli = !string.IsNullOrEmpty(demande.r_num_police) ? (object)long.Parse(demande.r_num_police) : DBNull.Value;
+                    var numeaven = !string.IsNullOrEmpty(demande.r_num_avenant) ? (object)long.Parse(demande.r_num_avenant) : 0;
+
+                    var parameters = new Dictionary<string, object>
+                    {
+                          // Gestion de l'impression
+                        { "IMPRATTE", "G" },
+                        { "ATT_A_IM", "O" },
+                         { "NATUATTE", "V" },
+                        { "CODTYPDO", "AD" },
+                         { "CODCATDO", "AD"},
+
+                        { "CODEBRAN", 40 },
+                          { "STATDEMA", "0" },
+                        { "CODEOPER", "E" },
+                         { "CODE_EDI", 100 },
+                                                 { "MATIINFL", "N" },
+                                                 { "FLGATTPR", "N" },
+
+                        // Colonnes obligatoires
+                        { "CODEINTE",  demande.r_code_intermediaire},
+                        { "INTATTLO",  demande.r_code_intermediaire},
+                        { "INTATTLO",  demande.r_code_intermediaire},
+                        { "NUMEPOLI", numepoli },
+                        { "NUMEAVEN", numeaven },
+                        { "CODERISQ", d.r_code_risque},
+
+                        // Identification de l'attestation
+                     //   { "IDENATTE", d.r_id },
+                       { "NUMATTDI", $"{certificate.licence_plate}_{d.r_id}" },
+
+                        // Dates
+                        { "DATEFFAT", demande.r_date_effet },
+                        { "DATECHAT", demande.r_date_echeance },
+                        { "DATESOUS", demande.r_date_souscription },
+                        { "CREE__LE", now },
+
+                      
+                        // Nature et codes
+                        { "NATURISQ", d.r_nature_risque },
+                        { "NATUDOCU", d.r_nature_document},
+                        { "CODGENAU", d.r_code_genre_auto },
+
+                        // Branche et catégories
+                        { "CATERISQ", d.r_cat_risque },
+                        { "CODVILAT", DBNull.Value },
+                        { "IDENPARA", DBNull.Value },
+
+                        // Véhicule
+                        { "MARQVEHI", d.r_marque_vehi },
+                        { "TYPEVEHI", d.r_type_vehi },
+                        { "NUMEIMMA", certificate.licence_plate ?? (object)DBNull.Value },
+                        { "NUMECHAS", d.r_num_chassi  },
+                        { "PUISVEHI", d.r_puis_vehi  },
+                        { "POIDVEHI", d.r_poids_vehi },
+                        { "CYLIVEHI", d.r_cylindre },
+                        { "NOMBPLAC", d.r_nbre_place },
+                        { "DATEENTR", DBNull.Value },
+
+                        // Remorque
+                        { "MARQREMO", DBNull.Value },
+                        { "TYPEREMO", DBNull.Value },
+                        { "CHASREMO", DBNull.Value },
+                        { "MATRREMO", DBNull.Value },
+                        { "ANNEREMO", DBNull.Value },
+                        { "CHAUTIRE", DBNull.Value },
+
+                        // Assuré
+                        { "CODEASSU", d.r_code_assure },
+                        { "PROPATTE", "UNKNOWN" },
+                        { "ADREATTE", "UNKNOWN" },
+                        { "CODEPROF", d.r_code_profession },
+
+                        // Risque
+                        { "ADRERISQ", "UNKNOWN" },
+                        { "CODEVILL", 1 },
+                        { "LIBERISQ", DBNull.Value },
+                        { "SEXERISQ", DBNull.Value },
+                        { "DATENAIS", DBNull.Value },
+
+                        // Permis de conduire
+                        { "CODTYPPE",  d.r_type_permis },
+                        { "NUMEPERM", d.r_num_permis },
+                        { "DATDELPE", d.r_date_del_permis },
+                        { "LIEUPERM", d.r_lieu_permis },
+
+                        // Moteur
+                        { "TYPEMOTE", d.r_type_moteur },
+                        { "NUMEMOTE", d.r_num_moteur },
+
+                        // Valeurs
+                        { "VALEVENA", d.r_valeur_venale },
+                        { "VALENEUF", d.r_valeur_neuf },
+
+
+                        // Contacts
+                        { "MAILATTE", "contact@unknown.com" },
+                        { "TELEATTE", "0000000000" },
+                        { "GENASSAT", "PP" },
+
+                        // Statut et opérateur
+                      
+                        { "CODUSAAU", d.r_code_usage },
+
+                        // Codes additionnels
+                        { "CODINTGE", DBNull.Value },
+                        { "CODEZONE", d.r_code_zone },
+                        { "CODZONTR", d.r_code_zone_tp },
+                        { "COCASOPR", d.r_code_cat_sp },
+
+                        // Dates supplémentaires
+                        { "DATE_MEC", d.r_date_mec },
+
+                        // Bordereaux
+                        { "NUMEBORD", DBNull.Value },
+
+                        // Libellés
+                        { "LIBPROAT", DBNull.Value },
+                        { "BOIPOSAT", DBNull.Value },
+                        { "NUMATTRE", DBNull.Value },
+
+                        // Utilisateur et modification
+                        { "CREE_PAR", "APPLICATION" },
+                        { "NOM_UTIL", "APPLICATION" },
+
+                        // Liens de ressources
+                        { "LIEN_PDF", certificate.download_link ?? (object)DBNull.Value },
+                        { "LIEN_IMG", certificate.download_link ?? (object)DBNull.Value },
+                        { "LIEN__QR", certificate.download_link ?? (object)DBNull.Value  },
+
+                        // Code QR
+                        { "REGICOMM", d.r_rccm},
+
+                    };
+
+                    int rowsAffected = await _oracleService.ExecuteNonQueryAsync(insertQuery, parameters);
+                    _logger.LogInformation("Attestation insérée dans Oracle : {LicencePlate}. Lignes affectées: {Count}", certificate.licence_plate, rowsAffected);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Erreur lors de l'insertion de l'attestation dans Oracle pour {LicencePlate}", certificate.licence_plate);
+                    // Continuer le traitement même si l'insertion Oracle échoue
+                }
+
+
+
+
+
+
+
+
+
 
             }
 

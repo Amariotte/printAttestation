@@ -11,6 +11,7 @@ namespace print_attestation.Model
         /// <summary>
         /// Utilisateur qui a lancé la tâche (référence à t_user.r_id)
         /// </summary>
+        public string? r_code_intermediaire{ get; set; }
         public string? r_num_avenant { get; set; }
         public string? r_num_police { get; set; }
         public string? r_num_quittance { get; set; }
@@ -22,6 +23,9 @@ namespace print_attestation.Model
         public string? r_ref_paiement { get; set; }
         public decimal? r_montant_paiement { get; set; }
         public DateTime? r_date_expiration_lien_magic { get; set; }
+        public DateTime? r_date_effet { get; set; }
+        public DateTime? r_date_souscription { get; set; }
+        public DateTime? r_date_echeance { get; set; }
         public string? r_lien_magic { get; set; }
 
 
