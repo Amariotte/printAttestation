@@ -621,13 +621,26 @@ namespace print_attestation.Migrations
                     b.Property<bool?>("r_attestations_recuperees")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<string>("r_code_intermediaire")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
                     b.Property<DateTime?>("r_created_at")
                         .HasColumnType("datetime(6)");
 
                     b.Property<int?>("r_created_by")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("r_date_echeance")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("r_date_effet")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<DateTime?>("r_date_expiration_lien_magic")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("r_date_souscription")
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("r_idempotency_key")
@@ -649,7 +662,6 @@ namespace print_attestation.Migrations
                         .HasColumnType("decimal(65,30)");
 
                     b.Property<string>("r_num_avenant")
-                        .IsRequired()
                         .HasColumnType("longtext");
 
                     b.Property<string>("r_num_police")
@@ -703,11 +715,92 @@ namespace print_attestation.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("r_id"));
 
+                    b.Property<string>("r_IDENPARA")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_LIBPROAT")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_NUMATTRE")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_adresse_assure")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_adresse_souscripteur")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_annee_remorque")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_boite_postale")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_cat_risque")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_chassi_remorque")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_chautire")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_assure")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_branche")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_cat_sp")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_genre_auto")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_profession")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_risque")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_usage")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_ville")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_ville_at")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_zone")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_zone_tp")
+                        .HasColumnType("longtext");
+
                     b.Property<DateTime?>("r_created_at")
                         .HasColumnType("datetime(6)");
 
                     b.Property<int?>("r_created_by")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("r_cylindre")
+                        .HasColumnType("decimal(65,30)");
+
+                    b.Property<DateTime?>("r_date_del_permis")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("r_date_entr")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("r_date_mec")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("r_date_naiss_assure")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_genre_assure")
+                        .HasColumnType("longtext");
 
                     b.Property<int>("r_id_requete_edition_fk")
                         .HasColumnType("int");
@@ -718,7 +811,55 @@ namespace print_attestation.Migrations
                     b.Property<bool>("r_is_delete")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<string>("r_lib_assure")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("r_lien_attestation")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_lieu_permis")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_mail_assure")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_marque_remorque")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_marque_vehi")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_mat_remorque")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_nature_document")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_nature_risque")
+                        .HasColumnType("longtext");
+
+                    b.Property<int?>("r_nbre_place")
+                        .HasColumnType("int");
+
+                    b.Property<string>("r_nom_assure")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_nom_souscripteur")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_num_attestation")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_num_board")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_num_chassi")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_num_moteur")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_num_permis")
                         .HasColumnType("longtext");
 
                     b.Property<string>("r_numero_immatriculation")
@@ -727,11 +868,44 @@ namespace print_attestation.Migrations
                     b.Property<string>("r_payload")
                         .HasColumnType("longtext");
 
+                    b.Property<decimal?>("r_poids_vehi")
+                        .HasColumnType("decimal(65,30)");
+
+                    b.Property<decimal?>("r_puis_vehi")
+                        .HasColumnType("decimal(65,30)");
+
+                    b.Property<string>("r_rccm")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_sexe_assure")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_tel_assure")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_type_moteur")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_type_permis")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_type_remorque")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_type_vehi")
+                        .HasColumnType("longtext");
+
                     b.Property<DateTime?>("r_updated_at")
                         .HasColumnType("datetime(6)");
 
                     b.Property<int?>("r_updated_by")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("r_valeur_neuf")
+                        .HasColumnType("decimal(65,30)");
+
+                    b.Property<decimal?>("r_valeur_venale")
+                        .HasColumnType("decimal(65,30)");
 
                     b.HasKey("r_id");
 

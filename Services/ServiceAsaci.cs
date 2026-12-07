@@ -153,6 +153,9 @@ namespace print_attestation.Services
 
                 string url = $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}/attestations";
 
+                // Log de la requête
+                _logger.LogInformation($"[ASACI REQUEST] Method: GET | URL: {url}");
+
                 using (var httpRequest = new HttpRequestMessage(HttpMethod.Get, url))
                 {
                     httpRequest.Headers.Authorization =
@@ -165,6 +168,10 @@ namespace print_attestation.Services
                     using (var response = await _client.SendAsync(httpRequest))
                     {
                         var content = await response.Content.ReadAsStringAsync();
+
+                        // Log de la réponse
+                        _logger.LogInformation($"[ASACI RESPONSE] Status Code: {(int)response.StatusCode} | URL: {url}");
+                        _logger.LogInformation($"[ASACI RESPONSE BODY] {content}");
 
                         service.status = (int)response.StatusCode;
 
@@ -276,6 +283,9 @@ namespace print_attestation.Services
 
                 string url = $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}/lien";
 
+                // Log de la requête
+                _logger.LogInformation($"[ASACI REQUEST] Method: POST | URL: {url}");
+
                 using (var request = new HttpRequestMessage(HttpMethod.Post, url))
                 {
                     request.Headers.Authorization =
@@ -290,6 +300,10 @@ namespace print_attestation.Services
                     using (var response = await _client.SendAsync(request))
                     {
                         string content = await response.Content.ReadAsStringAsync();
+
+                        // Log de la réponse
+                        _logger.LogInformation($"[ASACI RESPONSE] Status Code: {(int)response.StatusCode} | URL: {url}");
+                        _logger.LogInformation($"[ASACI RESPONSE BODY] {content}");
 
                         service.status = (int)response.StatusCode;
 
@@ -464,6 +478,10 @@ namespace print_attestation.Services
                     }
                 );
 
+                // Log de la requête
+                _logger.LogInformation($"[ASACI REQUEST] Method: POST | URL: {url}");
+                _logger.LogInformation($"[ASACI REQUEST BODY] {jsonContent}");
+
                 using (var request = new HttpRequestMessage(HttpMethod.Post, url))
                 {
                     request.Headers.Authorization =
@@ -488,6 +506,10 @@ namespace print_attestation.Services
                     {
                         string responseBody =
                             await response.Content.ReadAsStringAsync();
+
+                        // Log de la réponse
+                        _logger.LogInformation($"[ASACI RESPONSE] Status Code: {(int)response.StatusCode} | URL: {url}");
+                        _logger.LogInformation($"[ASACI RESPONSE BODY] {responseBody}");
 
                         service.status = (int)response.StatusCode;
                         service.data = responseBody;
@@ -584,6 +606,9 @@ namespace print_attestation.Services
                 string url =
                     $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}/reglement";
 
+                // Log de la requête
+                _logger.LogInformation($"[ASACI REQUEST] Method: GET | URL: {url}");
+
                 using (var request = new HttpRequestMessage(HttpMethod.Get, url))
                 {
                     request.Headers.Authorization =
@@ -602,6 +627,10 @@ namespace print_attestation.Services
                     {
                         string responseBody =
                             await response.Content.ReadAsStringAsync();
+
+                        // Log de la réponse
+                        _logger.LogInformation($"[ASACI RESPONSE] Status Code: {(int)response.StatusCode} | URL: {url}");
+                        _logger.LogInformation($"[ASACI RESPONSE BODY] {responseBody}");
 
                         service.status = (int)response.StatusCode;
                         service.data = responseBody;
@@ -722,6 +751,10 @@ namespace print_attestation.Services
                 string jsonContent =
                     Newtonsoft.Json.JsonConvert.SerializeObject(parametres.Donnees);
 
+                // Log de la requête
+                _logger.LogInformation($"[ASACI REQUEST] Method: POST | URL: {url}");
+                _logger.LogInformation($"[ASACI REQUEST BODY] {jsonContent}");
+
                 using (var request = new HttpRequestMessage(HttpMethod.Post, url))
                 {
                     request.Headers.Authorization =
@@ -746,6 +779,10 @@ namespace print_attestation.Services
                     {
                         string responseBody =
                             await response.Content.ReadAsStringAsync();
+
+                        // Log de la réponse
+                        _logger.LogInformation($"[ASACI RESPONSE] Status Code: {(int)response.StatusCode} | URL: {url}");
+                        _logger.LogInformation($"[ASACI RESPONSE BODY] {responseBody}");
 
                         service.status = (int)response.StatusCode;
                         service.data = responseBody;
@@ -811,6 +848,14 @@ namespace print_attestation.Services
             {
                 string url = $"{_paramData.urlGateway.TrimEnd('/')}/{endpoint.TrimStart('/')}";
 
+                // Log de la requête
+                string bodyContent = body != null ? JsonConvert.SerializeObject(body) : null;
+                _logger.LogInformation($"[ASACI REQUEST] Method: {method.Method} | URL: {url}");
+                if (!string.IsNullOrWhiteSpace(bodyContent))
+                {
+                    _logger.LogInformation($"[ASACI REQUEST BODY] {bodyContent}");
+                }
+
                 using var request = new HttpRequestMessage(method, url);
 
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _paramData.token);
@@ -824,7 +869,7 @@ namespace print_attestation.Services
                 if (body != null)
                 {
                     request.Content = new StringContent(
-                        JsonConvert.SerializeObject(body),
+                        bodyContent,
                         Encoding.UTF8,
                         "application/json");
                 }
@@ -835,6 +880,10 @@ namespace print_attestation.Services
                     cancellationToken);
 
                 string content = await response.Content.ReadAsStringAsync();
+
+                // Log de la réponse
+                _logger.LogInformation($"[ASACI RESPONSE] Status Code: {(int)response.StatusCode} | Method: {method.Method} | Endpoint: {endpoint}");
+                _logger.LogInformation($"[ASACI RESPONSE BODY] {content}");
 
                 service.status = (int)response.StatusCode;
 

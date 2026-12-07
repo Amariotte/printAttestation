@@ -87,14 +87,13 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
             if (!(d == null))
             {
                 d.r_lien_attestation = certificate.download_link;
-                d.r_num_attestation = certificate.;
+                d.r_num_attestation = certificate.reference;
                 _context.t_requete_edition_ligne.Update(d);
 
                 // Insérer dans Oracle ATTESTATION_RISQUE après mise à jour du lien
                 try
                 {
-    ,
-  
+    
                     var insertQuery = @"
                         INSERT INTO ORASSADM.ATTESTATION_RISQUE
                         (
@@ -117,7 +116,7 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
                             :INTATTLO, :NATURISQ, :CODTYPDO, :CODEBRAN, :CATERISQ, :CODVILAT, :CODGENAU,
                             :MARQVEHI, :TYPEVEHI, :NUMEIMMA, :NUMECHAS, :PUISVEHI, :CODEASSU, :PROPATTE, :ADREATTE,
                             :CODEPROF, :NATUDOCU, :CREE_PAR, :CREE__LE, :IMPRATTE,
-                            :ATT_A_IM, :ANCTYPDO, :ANCNATDO, :IDENPARA, :NATUATTE, :MARQREMO, :TYPEREMO,
+                            :ATT_A_IM, :IDENPARA, :NATUATTE, :MARQREMO, :TYPEREMO,
                             :NUMATTRE, :CHASREMO, :LIBERISQ, :SEXERISQ, :DATENAIS, :CODTYPPE, :NUMEPERM, :DATDELPE,
                             :LIEUPERM, :TYPEMOTE, :NUMEMOTE, :POIDVEHI, :CYLIVEHI, :NOMBPLAC, :DATEENTR,
                             :ADRERISQ, :CODEVILL, :MATIINFL, :FLGATTPR,
@@ -126,6 +125,8 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
                             :CODZONTR, :BOIPOSAT, :NOM_UTIL, :STATDEMA, :NUMATTDI, :LIEN_PDF, :LIEN_IMG, :LIEN__QR,
                             :CODEOPER, :REGICOMM, :MATRREMO, :ANNEREMO, :CHAUTIRE
                         )";
+
+
 
                     var now = DateTime.Now;
                     var numepoli = !string.IsNullOrEmpty(demande.r_num_police) ? (object)long.Parse(demande.r_num_police) : DBNull.Value;
@@ -173,8 +174,8 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
 
                         // Branche et catégories
                         { "CATERISQ", d.r_cat_risque },
-                        { "CODVILAT", DBNull.Value },
-                        { "IDENPARA", DBNull.Value },
+                        { "CODVILAT", d.r_code_ville_at},
+                        { "IDENPARA", d.r_IDENPARA },
 
                         // Véhicule
                         { "MARQVEHI", d.r_marque_vehi },
@@ -185,28 +186,28 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
                         { "POIDVEHI", d.r_poids_vehi },
                         { "CYLIVEHI", d.r_cylindre },
                         { "NOMBPLAC", d.r_nbre_place },
-                        { "DATEENTR", DBNull.Value },
+                        { "DATEENTR", d.r_date_entr },
 
                         // Remorque
-                        { "MARQREMO", DBNull.Value },
-                        { "TYPEREMO", DBNull.Value },
-                        { "CHASREMO", DBNull.Value },
-                        { "MATRREMO", DBNull.Value },
-                        { "ANNEREMO", DBNull.Value },
-                        { "CHAUTIRE", DBNull.Value },
+                        { "MARQREMO", d.r_marque_remorque },
+                        { "TYPEREMO", d.r_type_remorque },
+                        { "CHASREMO", d.r_chassi_remorque },
+                        { "MATRREMO", d.r_mat_remorque  },
+                        { "ANNEREMO", d.r_annee_remorque },
+                        { "CHAUTIRE", d.r_chautire },
 
                         // Assuré
                         { "CODEASSU", d.r_code_assure },
-                        { "PROPATTE", "UNKNOWN" },
-                        { "ADREATTE", "UNKNOWN" },
+                        { "PROPATTE", d.r_nom_assure },
+                        { "ADREATTE", d.r_adresse_assure },
                         { "CODEPROF", d.r_code_profession },
 
                         // Risque
-                        { "ADRERISQ", "UNKNOWN" },
-                        { "CODEVILL", 1 },
-                        { "LIBERISQ", DBNull.Value },
-                        { "SEXERISQ", DBNull.Value },
-                        { "DATENAIS", DBNull.Value },
+                        { "ADRERISQ", d.r_adresse_assure  },
+                        { "CODEVILL", d.r_code_ville},
+                        { "LIBERISQ", d.r_lib_assure },
+                        { "SEXERISQ", d.r_sexe_assure },
+                        { "DATENAIS", d.r_date_naiss_assure},
 
                         // Permis de conduire
                         { "CODTYPPE",  d.r_type_permis },
@@ -224,16 +225,16 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
 
 
                         // Contacts
-                        { "MAILATTE", "contact@unknown.com" },
-                        { "TELEATTE", "0000000000" },
-                        { "GENASSAT", "PP" },
+                        { "MAILATTE", d.r_mail_assure },
+                        { "TELEATTE", d.r_tel_assure },
+                        { "GENASSAT", d.r_genre_assure },
 
                         // Statut et opérateur
                       
                         { "CODUSAAU", d.r_code_usage },
 
                         // Codes additionnels
-                        { "CODINTGE", DBNull.Value },
+                        { "CODINTGE", demande.r_code_intermediaire },
                         { "CODEZONE", d.r_code_zone },
                         { "CODZONTR", d.r_code_zone_tp },
                         { "COCASOPR", d.r_code_cat_sp },
@@ -242,12 +243,12 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
                         { "DATE_MEC", d.r_date_mec },
 
                         // Bordereaux
-                        { "NUMEBORD", DBNull.Value },
+                        { "NUMEBORD", d.r_LIBPROAT },
 
                         // Libellés
-                        { "LIBPROAT", DBNull.Value },
-                        { "BOIPOSAT", DBNull.Value },
-                        { "NUMATTRE", DBNull.Value },
+                        { "LIBPROAT", d.r_LIBPROAT },
+                        { "BOIPOSAT", d.r_boite_postale },
+                        { "NUMATTRE", d.r_NUMATTRE },
 
                         // Utilisateur et modification
                         { "CREE_PAR", "APPLICATION" },
@@ -263,24 +264,16 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
 
                     };
 
-                    int rowsAffected = await _oracleService.ExecuteNonQueryAsync(insertQuery, parameters);
+                    int rowsAffected = 0;
+                 //   int rowsAffected = await _oracleService.ExecuteNonQueryAsync(insertQuery, parameters);
                     _logger.LogInformation("Attestation insérée dans Oracle : {LicencePlate}. Lignes affectées: {Count}", certificate.licence_plate, rowsAffected);
                 }
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Erreur lors de l'insertion de l'attestation dans Oracle pour {LicencePlate}", certificate.licence_plate);
                     // Continuer le traitement même si l'insertion Oracle échoue
-                }
-
-
-
-
-
-
-
-
-
-
+                
+            }
             }
 
         }
@@ -293,9 +286,7 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
 
         _logger.LogInformation("Attestations enregistrées pour {RequestId}", requestId);
     }
-
-
-
+    
 
     public async Task<List<DemandeSuiviDto>> GetDemandesASuivreAsync()
     {

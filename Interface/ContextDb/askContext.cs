@@ -31,9 +31,9 @@ namespace print_attestation.ContextDb
         public DbSet<t_demande_annulation> t_demande_annulation { get; set; } = null!;
         public DbSet<t_motif_annulation> t_motif_annulation { get; set; } = null!;
         public DbSet<t_demande_annulation_fichier> t_demande_annulation_fichier { get; set; } = null!;
-    
-  
-      
+
+
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);

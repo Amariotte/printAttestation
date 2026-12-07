@@ -786,7 +786,7 @@ namespace print_attestation.Controllers
         #region ========================= UTLISATEURS =========================
         [Authorize]
         [HttpGet("users")]
-        public async Task<IActionResult> GetUsers([FromQuery] int page = 1, [FromQuery] int limit = 10, [FromQuery] string search = "", [FromQuery] int status = 0)
+        public async Task<IActionResult> GetUsers([FromQuery] int page = 1, [FromQuery] int limit = 10, [FromQuery] string search = "", [FromQuery] int status = 0, [FromQuery] string siteCode = "")
         {
             const string _desc_route = "Liste des utilisateurs";
 
@@ -806,6 +806,7 @@ namespace print_attestation.Controllers
                 var pagination = new PaginationParams(page, limit);
 
                 IQueryable<t_user> baseQuery = _dbContext.t_user
+                    .Include(r => r.r_site)
                     .Where(u => !u.r_is_delete);
 
 
@@ -833,6 +834,11 @@ namespace print_attestation.Controllers
                 if (status > 0)
                 {
                     baseQuery = baseQuery.Where(x => (int)x.r_statut == status);
+                }
+
+                if (!string.IsNullOrWhiteSpace(siteCode))
+                {
+                    baseQuery = baseQuery.Where(x => x.r_site.r_code == siteCode);
                 }
 
 
@@ -1843,6 +1849,12 @@ namespace print_attestation.Controllers
                 return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path));
             }
         }
+
+
+        #region Intermédiaire - Import Excel
+
+        
+        #endregion
 
 
     }
