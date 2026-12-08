@@ -76,6 +76,12 @@ public class GetStatutBackgroundService : BackgroundService
                 // Appel de l'API ASACI
                 var retour = await serviceAsaci .SuivreStatutAsync(demande.requestId);
 
+                if (retour.status == 401)
+                {
+                    await repository.MettreAJourStatutAsync(demande.requestId, "401", retour.data);
+                    continue;
+                }
+
                 if (retour == null || !Tools.RetourIsSucces(retour.status) || string.IsNullOrWhiteSpace(retour.data))
                 {
                     _logger.LogWarning(

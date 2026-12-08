@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using Microsoft.Extensions.Options;
@@ -596,6 +597,17 @@ namespace print_attestation.Services
                 service.status = 504;
                 service.title = "Délai d'attente dépassé";
                 service.detail = "Le serveur PPGateway ne répond pas dans le délai imparti.";
+
+                return service;
+            }
+            catch (HttpIOException ex)
+            {
+                // Erreur de réponse prématurée ou disconnexion réseau
+                _logger.LogError(ex, "Erreur I/O réseau PPGateway (réponse prématurée) : {Endpoint}", endpoint);
+
+                service.status = 502;
+                service.title = "Erreur de connexion réseau";
+                service.detail = "La connexion avec PPGateway a été interrompue prématurément.";
 
                 return service;
             }

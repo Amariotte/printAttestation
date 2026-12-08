@@ -57,12 +57,12 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
 
         var jsonStatut = JsonConvert.DeserializeObject<StatutDemandeResponseDto>(reponseJson);
 
-        if (jsonStatut.next_action?.tone == "bad")
+        if (jsonStatut.next_action?.tone == "bad" || statut == "401")
         {
             statut = STATUT_SOUSCRIPTION.A_CORRIGER.ToString();
         }
 
-
+   
         demande.r_statut_asaci = statut;
         demande.r_response_statut_json = reponseJson;
         _context.t_requete_edition.Update(demande);
@@ -111,7 +111,7 @@ public async Task<List<DemandeSuiviDto>> GetDemandesASuivreAsync()
             STATUT_SOUSCRIPTION.EN_ATTENTE_DOCUMENTS,
             STATUT_SOUSCRIPTION.DOCUMENTS_RECUS,
             STATUT_SOUSCRIPTION.TRANSMIS_ELINK,
-            STATUT_SOUSCRIPTION.A_CORRIGER,
+      //      STATUT_SOUSCRIPTION.A_CORRIGER,
             STATUT_SOUSCRIPTION.VALIDE,
         };
 

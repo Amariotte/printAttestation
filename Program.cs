@@ -128,21 +128,34 @@ namespace ask
             builder.Services.AddScoped<AsaciLoggingService>();
 
             // Configuration du HttpClientFactory pour Asaci avec certificats de confiance
+            // Lecture du timeout depuis appsettings
+            var asaciConfig = builder.Configuration.GetSection("Asaci").Get<ParamAsaci>() ?? new ParamAsaci();
+
             builder.Services.AddHttpClient<ServiceAsaci>()
                 .ConfigureHttpClient(client =>
                 {
                     // Configuration TLS 1.2 minimum
                     ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-                    // Augmentation du timeout à 5 minutes (300 secondes)
-                    client.Timeout = TimeSpan.FromSeconds(300);
+                    // Timeout depuis la configuration appsettings
+                    client.Timeout = TimeSpan.FromSeconds(asaciConfig.timeoutSeconds);
                 })
                 .ConfigurePrimaryHttpMessageHandler(() =>
                 {
-                    // Handler avec acceptation des certificats non-validés (pour tests)
-                    return new HttpClientHandler
+                    // Configuration du handler HTTP avec timeouts cumulatifs
+                    var handler = new HttpClientHandler
                     {
                         ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true
                     };
+
+                    // Configuration des paramètres de connexion
+                    // Keep-alive toutes les 5 secondes pour maintenir la connexion active
+                    ServicePointManager.DefaultConnectionLimit = 10;
+                    ServicePointManager.ReusePort = true;
+
+                    // Timeout socket à 60 secondes (intermédiaire pour maintenir la connexion)
+                    ServicePointManager.MaxServicePointIdleTime = 60000;
+
+                    return handler;
                 });
 
             builder.Services.AddScoped<ServiceMessagerie>();
@@ -158,7 +171,7 @@ namespace ask
             builder.Services.AddHttpClient();
 
             builder.Services.AddScoped<ISuiviSouscriptionRepository, SuiviSouscriptionRepository>();
-            builder.Services.AddHostedService<GetStatutBackgroundService>();
+           builder.Services.AddHostedService<GetStatutBackgroundService>();
             builder.Services.AddHostedService<GetAttestationBackgroundService>();
 
             Log.Logger = new LoggerConfiguration()

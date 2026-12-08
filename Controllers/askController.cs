@@ -3028,7 +3028,7 @@ WHERE vr.CODEINTE = :codeInte
                 // =====================================================
 
                 string numQuittance = body.numQuittance.Trim();
-                string sqlQuittance = @"SELECT q.NUMEQUIT, q.NUMEPOLI,q.NUMEAVEN, q.CODEINTE, q. FROM QUITTANCE q WHERE q.NUMEQUIT = :numQuittance AND q.CODTYPQU = 'C'";
+                string sqlQuittance = @"SELECT q.NUMEQUIT, q.NUMEPOLI,q.NUMEAVEN, q.CODEINTE FROM QUITTANCE q WHERE q.NUMEQUIT = :numQuittance AND q.CODTYPQU = 'C'";
 
                 var parametreQuittance = new Dictionary<string, object>
                 {

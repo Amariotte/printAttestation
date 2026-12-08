@@ -6,7 +6,7 @@
         public string? urlGateway { get; set; }
         public string? token { get; set; }
         public string? codeCompagnie { get; set; }
-
+        public int timeoutSeconds { get; set; } = 300; // Défaut : 5 minutes
     }
 
     public class ParamMessage
