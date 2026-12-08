@@ -24,6 +24,7 @@ namespace print_attestation.Services
             public const string Ouvrir_Paiement = "OUVRIR_PAIEMENT";
             public const string Creer_Avenant = "CREER_AVENANT";
             public const string Suivre_Statut = "SUIVRE_STATUT";
+            public const string Controler_Prime = "CONTROLER_PRIME";
         }
 
         // Constantes HTTP
@@ -362,26 +363,23 @@ namespace print_attestation.Services
             return EnvoyerRequeteAsync(HttpMethod.Get, endpoint, AsaciOperations.Lister_Attestations, cancellationToken: cancellationToken);
         }
 
-        public async Task<GeneraleRetour> ControlerPrimeAsync(string requestId, ControlePrimeRequest parametres = null)
+        public Task<GeneraleRetour> ControlerPrimeAsync(string requestId, ControlePrimeRequest parametres = null, CancellationToken cancellationToken = default)
         {
             var service = new GeneraleRetour();
 
-            try
-            {
+            
                 if (string.IsNullOrWhiteSpace(requestId))
                 {
                     service.status = 400;
                     service.title = "Identifiant manquant";
                     service.detail = "Le request_id est obligatoire.";
-                    return service;
+                    return Task.FromResult(service);
                 }
-
-                string url = $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}/prime";
 
                 // La formule est facultative.
                 var contenu = new
                 {
-                    formule = string.IsNullOrWhiteSpace(parametres?.Formule) ? null : parametres.Formule
+                    formule = string.IsNullOrWhiteSpace(parametres?.formule) ? null : parametres.formule
                 };
 
                 string jsonContent = JsonConvert.SerializeObject(
@@ -392,100 +390,9 @@ namespace print_attestation.Services
                     }
                 );
 
-                // Log de la requête
-                _logger.LogInformation($"[ASACI REQUEST] Method: POST | URL: {url}");
-                _logger.LogInformation($"[ASACI REQUEST BODY] {jsonContent}");
+                string endpoint = $"souscriptions/{Uri.EscapeDataString(requestId)}/prime";
+                return EnvoyerRequeteAsync(HttpMethod.Post, endpoint, AsaciOperations.Controler_Prime, cancellationToken: cancellationToken);
 
-                using (var request = new HttpRequestMessage(HttpMethod.Post, url))
-                {
-                    request.Headers.Authorization =
-                        new System.Net.Http.Headers.AuthenticationHeaderValue(
-                            "Bearer",
-                            _paramData.token
-                        );
-
-                    request.Headers.Accept.Add(
-                        new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue(
-                            "application/json"
-                        )
-                    );
-
-                    request.Content = new StringContent(
-                        jsonContent,
-                        System.Text.Encoding.UTF8,
-                        "application/json"
-                    );
-
-                    using (var response = await _client.SendAsync(request))
-                    {
-                        string responseBody =
-                            await response.Content.ReadAsStringAsync();
-
-                        // Log de la réponse
-                        _logger.LogInformation($"[ASACI RESPONSE] Status Code: {(int)response.StatusCode} | URL: {url}");
-                        _logger.LogInformation($"[ASACI RESPONSE BODY] {responseBody}");
-
-                        service.status = (int)response.StatusCode;
-                        service.data = responseBody;
-
-                        var json = Newtonsoft.Json.Linq.JObject.Parse(responseBody);
-
-                        string statutMetier = json["status"]?.ToString();
-
-                        if (response.IsSuccessStatusCode && statutMetier == "OK")
-                        {
-                            service.title = "Prime validée";
-                            service.detail =
-                                "Le contrôle de la prime est validé. Le devis est disponible.";
-                        }
-                        else if (statutMetier == "KO")
-                        {
-                            service.title = "Prime refusée";
-                            service.detail =
-                                json["errors"]?.FirstOrDefault()?["detail"]?.ToString()
-                                ?? "Le contrôle de la prime a échoué.";
-                        }
-                        else if (statutMetier == "PENDING")
-                        {
-                            service.title = "Traitement en cours";
-                            service.detail =
-                                json["errors"]?.FirstOrDefault()?["detail"]?.ToString()
-                                ?? "La lecture des pièces par eLink n'est pas terminée.";
-                        }
-                        else
-                        {
-                            var erreur = json["errors"]?.FirstOrDefault();
-
-                            service.title =
-                                erreur?["title"]?.ToString() ?? "Erreur PPGateway";
-
-                            service.detail =
-                                erreur?["detail"]?.ToString()
-                                ?? "Impossible de contrôler la prime.";
-                        }
-                    }
-                }
-            }
-            catch (TaskCanceledException)
-            {
-                service.status = 504;
-                service.title = "Timeout";
-                service.detail = "Le serveur PPGateway ne répond pas dans le délai imparti.";
-            }
-            catch (Newtonsoft.Json.JsonException ex)
-            {
-                service.status = 502;
-                service.title = "Réponse invalide";
-                service.detail = ex.Message;
-            }
-            catch (Exception ex)
-            {
-                service.status = 500;
-                service.title = "Erreur interne";
-                service.detail = ex.Message;
-            }
-
-            return service;
         }
 
 
@@ -564,11 +471,6 @@ namespace print_attestation.Services
                 string endpoint = $"souscriptions/{Uri.EscapeDataString(requestId)}/avenants";
                 return EnvoyerRequeteAsync(HttpMethod.Post, endpoint, AsaciOperations.Creer_Avenant, body: parametres, cancellationToken: cancellationToken);
         }
-
-
-
-
-
 
 
 

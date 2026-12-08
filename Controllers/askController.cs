@@ -1,9 +1,7 @@
 ﻿using System.Data;
-using System.Drawing;
 using System.Net;
 using AutoMapper;
 using AutoMapper.QueryableExtensions;
-using Azure;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -1600,18 +1598,18 @@ namespace print_attestation.Controllers
 
                 var statusColor = demande.r_status switch
                 {
-                    STATUT_DEMANDE_ANNULATION.EN_ATTENTE => Colors.Orange.Darken1,
-                    STATUT_DEMANDE_ANNULATION.TRAITE => Colors.Green.Darken2,
-                    STATUT_DEMANDE_ANNULATION.REJETE => Colors.Red.Darken2,
-                    _ => Colors.Grey.Darken1
+                    STATUT_DEMANDE_ANNULATION.EN_ATTENTE => QuestPDF.Helpers.Colors.Orange.Darken1,
+                    STATUT_DEMANDE_ANNULATION.TRAITE => QuestPDF.Helpers.Colors.Green.Darken2,
+                    STATUT_DEMANDE_ANNULATION.REJETE => QuestPDF.Helpers.Colors.Red.Darken2,
+                    _ => QuestPDF.Helpers.Colors.Grey.Darken1
                 };
 
                 var statusBackground = demande.r_status switch
                 {
-                    STATUT_DEMANDE_ANNULATION.EN_ATTENTE => Colors.Orange.Lighten5,
-                    STATUT_DEMANDE_ANNULATION.TRAITE => Colors.Green.Lighten5,
-                    STATUT_DEMANDE_ANNULATION.REJETE => Colors.Red.Lighten5,
-                    _ => Colors.Grey.Lighten4
+                    STATUT_DEMANDE_ANNULATION.EN_ATTENTE => QuestPDF.Helpers.Colors.Orange.Lighten5,
+                    STATUT_DEMANDE_ANNULATION.TRAITE => QuestPDF.Helpers.Colors.Green.Lighten5,
+                    STATUT_DEMANDE_ANNULATION.REJETE => QuestPDF.Helpers.Colors.Red.Lighten5,
+                    _ => QuestPDF.Helpers.Colors.Grey.Lighten4
                 };
 
                 var dateEdition = DateTime.Now;
@@ -1645,14 +1643,14 @@ namespace print_attestation.Controllers
                     {
                         page.Size(PageSizes.A4);
                         page.Margin(30);
-                        page.DefaultTextStyle(x => x.FontSize(11).FontColor(Colors.Grey.Darken3));
+                        page.DefaultTextStyle(x => x.FontSize(11).FontColor(QuestPDF.Helpers.Colors.Grey.Darken3));
 
                         page.Footer().PaddingTop(6).Column(footer =>
                         {
-                            footer.Item().LineHorizontal(1).LineColor(Colors.Grey.Lighten2);
+                            footer.Item().LineHorizontal(1).LineColor(QuestPDF.Helpers.Colors.Grey.Lighten2);
                             footer.Item().PaddingTop(4).Row(row =>
                             {
-                                row.RelativeItem().AlignRight().Text($"Édité par {nomEditeur} le {dateEdition:dd/MM/yyyy HH:mm}").FontSize(9).SemiBold().FontColor(Colors.Grey.Darken1);
+                                row.RelativeItem().AlignRight().Text($"Édité par {nomEditeur} le {dateEdition:dd/MM/yyyy HH:mm}").FontSize(9).SemiBold().FontColor(QuestPDF.Helpers.Colors.Grey.Darken1);
                             });
                         });
 
@@ -1667,15 +1665,15 @@ namespace print_attestation.Controllers
                                     if (logoBytes != null)
                                         c.Image(logoBytes).FitArea();
                                     else
-                                        c.Text("ATLANTIQUE\nASSURANCES").FontSize(8).SemiBold().FontColor(Colors.Black);
+                                        c.Text("ATLANTIQUE\nASSURANCES").FontSize(8).SemiBold().FontColor(QuestPDF.Helpers.Colors.Black);
                                     return c;
                                 });
 
                                 row.RelativeItem().Column(left =>
                                 {
                                     left.Spacing(4);
-                                    left.Item().Text("DEMANDE D'ANNULATION D'ATTESTATION").Bold().FontSize(19).FontColor(Colors.Black);
-                                    left.Item().Text($"Demande n° : #{reference}").SemiBold().FontSize(10).FontColor(Colors.Grey.Darken2);
+                                    left.Item().Text("DEMANDE D'ANNULATION D'ATTESTATION").Bold().FontSize(19).FontColor(QuestPDF.Helpers.Colors.Black);
+                                    left.Item().Text($"Demande n° : #{reference}").SemiBold().FontSize(10).FontColor(QuestPDF.Helpers.Colors.Grey.Darken2);
                                 });
 
                                 if (demande.r_status != STATUT_DEMANDE_ANNULATION.EN_ATTENTE)
@@ -1689,19 +1687,19 @@ namespace print_attestation.Controllers
 
                             });
 
-                            column.Item().LineHorizontal(2).LineColor(Colors.Black);
+                            column.Item().LineHorizontal(2).LineColor(QuestPDF.Helpers.Colors.Black);
 
-                            column.Item().Background(Colors.White).Border(1).BorderColor(Colors.Black).Padding(10).Column(block =>
+                            column.Item().Background(QuestPDF.Helpers.Colors.White).Border(1).BorderColor(QuestPDF.Helpers.Colors.Black).Padding(10).Column(block =>
                             {
                                 block.Spacing(2);
                                 block.Item().Row(header =>
                                 {
-                                    header.ConstantItem(4).Background(Colors.Black);
-                                    header.RelativeItem().PaddingLeft(8).Text("DÉTAILS DE LA DEMANDE").Bold().FontSize(12).FontColor(Colors.Black);
+                                    header.ConstantItem(4).Background(QuestPDF.Helpers.Colors.Black);
+                                    header.RelativeItem().PaddingLeft(8).Text("DÉTAILS DE LA DEMANDE").Bold().FontSize(12).FontColor(QuestPDF.Helpers.Colors.Black);
                                 });
                             });
 
-                            column.Item().Border(1).BorderColor(Colors.Black).Padding(8).Column(block =>
+                            column.Item().Border(1).BorderColor(QuestPDF.Helpers.Colors.Black).Padding(8).Column(block =>
                             {
                                 block.Item().Table(table =>
                                 {
@@ -1715,9 +1713,9 @@ namespace print_attestation.Controllers
                                     {
                                         table.Cell().PaddingBottom(10).PaddingRight(10).Column(info =>
                                         {
-                                            info.Item().Text(label).SemiBold().FontSize(9).FontColor(Colors.Grey.Darken1);
-                                            info.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(value) ? "-" : value).Bold().FontSize(12).FontColor(Colors.Grey.Darken4);
-                                            info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(Colors.Grey.Lighten3);
+                                            info.Item().Text(label).SemiBold().FontSize(9).FontColor(QuestPDF.Helpers.Colors.Grey.Darken1);
+                                            info.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(value) ? "-" : value).Bold().FontSize(12).FontColor(QuestPDF.Helpers.Colors.Grey.Darken4);
+                                            info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(QuestPDF.Helpers.Colors.Grey.Lighten3);
                                         });
                                     }
 
@@ -1736,9 +1734,9 @@ namespace print_attestation.Controllers
                                             {
                                                 innerTable.Cell().PaddingRight(8).Column(info =>
                                                 {
-                                                    info.Item().Text(label).SemiBold().FontSize(9).FontColor(Colors.Grey.Darken1);
-                                                    info.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(value) ? "-" : value).Bold().FontSize(12).FontColor(Colors.Grey.Darken4);
-                                                    info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(Colors.Grey.Lighten3);
+                                                    info.Item().Text(label).SemiBold().FontSize(9).FontColor(QuestPDF.Helpers.Colors.Grey.Darken1);
+                                                    info.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(value) ? "-" : value).Bold().FontSize(12).FontColor(QuestPDF.Helpers.Colors.Grey.Darken4);
+                                                    info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(QuestPDF.Helpers.Colors.Grey.Lighten3);
                                                 });
                                             }
 
@@ -1753,16 +1751,16 @@ namespace print_attestation.Controllers
 
                                     table.Cell().ColumnSpan(2).PaddingBottom(10).Column(info =>
                                     {
-                                        info.Item().Text("AGENCE/INTERMEDIAIRE").SemiBold().FontSize(9).FontColor(Colors.Grey.Darken1);
-                                        info.Item().PaddingTop(2).Text((demande.r_site?.r_code + " - " + demande.r_site?.r_nom)).Bold().FontSize(12).FontColor(Colors.Grey.Darken4);
-                                        info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(Colors.Grey.Lighten3);
+                                        info.Item().Text("AGENCE/INTERMEDIAIRE").SemiBold().FontSize(9).FontColor(QuestPDF.Helpers.Colors.Grey.Darken1);
+                                        info.Item().PaddingTop(2).Text((demande.r_site?.r_code + " - " + demande.r_site?.r_nom)).Bold().FontSize(12).FontColor(QuestPDF.Helpers.Colors.Grey.Darken4);
+                                        info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(QuestPDF.Helpers.Colors.Grey.Lighten3);
                                     });
 
                                     table.Cell().ColumnSpan(2).PaddingBottom(10).Column(info =>
                                     {
-                                        info.Item().Text("MOTIF D'ANNULATION").SemiBold().FontSize(9).FontColor(Colors.Grey.Darken1);
-                                        info.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(demande.r_motif_annulation?.r_libelle) ? "-" : demande.r_motif_annulation?.r_libelle).Bold().FontSize(12).FontColor(Colors.Grey.Darken4);
-                                        info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(Colors.Grey.Lighten3);
+                                        info.Item().Text("MOTIF D'ANNULATION").SemiBold().FontSize(9).FontColor(QuestPDF.Helpers.Colors.Grey.Darken1);
+                                        info.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(demande.r_motif_annulation?.r_libelle) ? "-" : demande.r_motif_annulation?.r_libelle).Bold().FontSize(12).FontColor(QuestPDF.Helpers.Colors.Grey.Darken4);
+                                        info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(QuestPDF.Helpers.Colors.Grey.Lighten3);
                                     });
 
                                     AddInfoCell("IDENTITÉ DU DEMANDEUR", nomComplet);
@@ -1779,17 +1777,17 @@ namespace print_attestation.Controllers
 
 
 
-                                column.Item().Background(Colors.White).Border(1).BorderColor(Colors.Black).Padding(10).Column(block =>
+                                column.Item().Background(QuestPDF.Helpers.Colors.White).Border(1).BorderColor(QuestPDF.Helpers.Colors.Black).Padding(10).Column(block =>
                                 {
                                     block.Spacing(2);
                                     block.Item().Row(header =>
                                     {
-                                        header.ConstantItem(4).Background(Colors.Black);
-                                        header.RelativeItem().PaddingLeft(8).Text("TRAITEMENT DE LA DEMANDE").Bold().FontSize(12).FontColor(Colors.Black);
+                                        header.ConstantItem(4).Background(QuestPDF.Helpers.Colors.Black);
+                                        header.RelativeItem().PaddingLeft(8).Text("TRAITEMENT DE LA DEMANDE").Bold().FontSize(12).FontColor(QuestPDF.Helpers.Colors.Black);
                                     });
                                 });
 
-                                column.Item().Border(1).BorderColor(Colors.Black).Padding(14).Column(block =>
+                                column.Item().Border(1).BorderColor(QuestPDF.Helpers.Colors.Black).Padding(14).Column(block =>
                                 {
                                     block.Item().Table(table =>
                                     {
@@ -1803,10 +1801,10 @@ namespace print_attestation.Controllers
                                         {
                                             table.Cell().PaddingBottom(10).PaddingRight(10).Column(info =>
                                             {
-                                                info.Item().Text(label).SemiBold().FontSize(9).FontColor(Colors.Grey.Darken1);
+                                                info.Item().Text(label).SemiBold().FontSize(9).FontColor(QuestPDF.Helpers.Colors.Grey.Darken1);
                                                 var textEl = info.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(value) ? "-" : value).Bold().FontSize(12);
-                                                textEl.FontColor(colorHex ?? Colors.Grey.Darken4);
-                                                info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(Colors.Grey.Lighten3);
+                                                textEl.FontColor(colorHex ?? QuestPDF.Helpers.Colors.Grey.Darken4);
+                                                info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(QuestPDF.Helpers.Colors.Grey.Lighten3);
                                             });
                                         }
 
@@ -1815,18 +1813,18 @@ namespace print_attestation.Controllers
 
                                         table.Cell().ColumnSpan(2).PaddingBottom(10).Column(info =>
                                         {
-                                            info.Item().Text("PERSONNE QUI A TRAITÉ").SemiBold().FontSize(9).FontColor(Colors.Grey.Darken1);
-                                            info.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(personneTraitement) ? "-" : personneTraitement).Bold().FontSize(12).FontColor(Colors.Grey.Darken4);
-                                            info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(Colors.Grey.Lighten3);
+                                            info.Item().Text("PERSONNE QUI A TRAITÉ").SemiBold().FontSize(9).FontColor(QuestPDF.Helpers.Colors.Grey.Darken1);
+                                            info.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(personneTraitement) ? "-" : personneTraitement).Bold().FontSize(12).FontColor(QuestPDF.Helpers.Colors.Grey.Darken4);
+                                            info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(QuestPDF.Helpers.Colors.Grey.Lighten3);
                                         });
 
                                         if (demande.r_status == STATUT_DEMANDE_ANNULATION.REJETE)
                                         {
                                             table.Cell().ColumnSpan(2).PaddingBottom(10).Column(info =>
                                             {
-                                                info.Item().Text("MOTIF DE REJET").SemiBold().FontSize(9).FontColor(Colors.Grey.Darken1);
-                                                info.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(demande.r_motif_rejet) ? "-" : demande.r_motif_rejet).Bold().FontSize(12).FontColor(Colors.Grey.Darken4);
-                                                info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(Colors.Grey.Lighten3);
+                                                info.Item().Text("MOTIF DE REJET").SemiBold().FontSize(9).FontColor(QuestPDF.Helpers.Colors.Grey.Darken1);
+                                                info.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(demande.r_motif_rejet) ? "-" : demande.r_motif_rejet).Bold().FontSize(12).FontColor(QuestPDF.Helpers.Colors.Grey.Darken4);
+                                                info.Item().PaddingTop(3).LineHorizontal(0.5f).LineColor(QuestPDF.Helpers.Colors.Grey.Lighten3);
                                             });
                                         }
 
@@ -1841,10 +1839,10 @@ namespace print_attestation.Controllers
                             {
                                 void AddSignatureBox(string label)
                                 {
-                                    row.RelativeItem().Border(1).BorderColor(Colors.Grey.Lighten2).Height(120).Column(c =>
+                                    row.RelativeItem().Border(1).BorderColor(QuestPDF.Helpers.Colors.Grey.Lighten2).Height(120).Column(c =>
                                     {
-                                        c.Item().Background(Colors.Grey.Lighten5).Padding(6).AlignCenter().Text(label).SemiBold().FontSize(9).FontColor(Colors.Black);
-                                        c.Item().Background(Colors.Grey.Lighten5).Padding(1).AlignCenter().Text("Nom & Prénom(s) & Date & Signature").SemiBold().FontSize(5).FontColor(Colors.Grey.Medium);
+                                        c.Item().Background(QuestPDF.Helpers.Colors.Grey.Lighten5).Padding(6).AlignCenter().Text(label).SemiBold().FontSize(9).FontColor(QuestPDF.Helpers.Colors.Black);
+                                        c.Item().Background(QuestPDF.Helpers.Colors.Grey.Lighten5).Padding(1).AlignCenter().Text("Nom & Prénom(s) & Date & Signature").SemiBold().FontSize(5).FontColor(QuestPDF.Helpers.Colors.Grey.Medium);
                                         c.Item().Extend();
                                     });
                                 }
@@ -2155,7 +2153,7 @@ ON q.CODEASSU = a.CODEASSU
                 ON q.CODEASSU = a.CODEASSU
             LEFT JOIN INTERMEDIAIRE i
                 ON q.CODEINTE = i.CODEINTE
-            WHERE q.NUMEQUIT = :numQuittance";
+            WHERE q.CODTYPQU = 'C' AND q.NUMEQUIT = :numQuittance";
 
                 var parameters = new Dictionary<string, object>
         {
@@ -2182,16 +2180,22 @@ ON q.CODEASSU = a.CODEASSU
 
                 if (rows == null || !rows.Any())
                 {
-                    return NotFound(new
-                    {
-                        message = "Aucune quittance trouvée."
-                    });
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "La police est introuvable dans le système métier", instance: HttpContext.Request.Path));
                 }
 
                 var row = rows.First();
 
-            
-     
+                if (row.ContainsKey("NUMEQUIT") &&
+                    int.TryParse(row["NUMEQUIT"]?.ToString(), out int numEquit) &&
+                    numEquit > 0)
+                {
+                    return Conflict(GeneraleRetour.BuildConflict(
+                        detail: "La police n'est pas encore validée, veuillez la valider dans l'outil métier.",
+                        instance: HttpContext.Request.Path
+                    ));
+                }
+
+
 
                 var result = new PoliceResponseDto
                 {
@@ -2357,13 +2361,8 @@ ON q.CODEASSU = a.CODEASSU
                     codeIntermediaire = row["CODEINTE"]?.ToString(),
                     nomIntermediaire = row["RAISOCIN"]?.ToString(),
 
-                    dateEffet = row["DATEEFFE"] == null ||
-                                row["DATEEFFE"] == DBNull.Value
-                        ? null : Convert.ToDateTime(row["DATEEFFE"]),
-
-                    dateEcheance = row["DATEECHE"] == null ||
-                                   row["DATEECHE"] == DBNull.Value
-                        ? null : Convert.ToDateTime(row["DATEECHE"]),
+                    dateEffet = row["DATEEFFE"] == null || row["DATEEFFE"] == DBNull.Value  ? null : Convert.ToDateTime(row["DATEEFFE"]),
+                    dateEcheance = row["DATEECHE"] == null ||   row["DATEECHE"] == DBNull.Value ? null : Convert.ToDateTime(row["DATEECHE"]),
 
                     dateCreation = row["CREE__LE"] == null ||
                                    row["CREE__LE"] == DBNull.Value
@@ -2443,7 +2442,7 @@ ON q.CODEASSU = a.CODEASSU
                 q.NUMEAVEN AS NUMEAVEN
             FROM QUITTANCE q
            
-            WHERE q.NUMEquit = :numEquit
+            WHERE q.CODTYPQU = 'C' AND q.NUMEquit = :numEquit
         ";
 
                 var parametersQuittance = new Dictionary<string, object>
@@ -2470,10 +2469,27 @@ ON q.CODEASSU = a.CODEASSU
                 );
 
                 if (quittanceRows == null || !quittanceRows.Any())
-                    return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Quittance introuvable ou accès non autorisé.", instance: HttpContext.Request.Path));
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "La police est introuvable dans le système métier", instance: HttpContext.Request.Path));
 
 
                 var quittance = quittanceRows.First();
+
+
+                var row = quittanceRows.First();
+
+                if (row.ContainsKey("NUMEQUIT") &&
+                    int.TryParse(row["NUMEQUIT"]?.ToString(), out int numEquit) &&
+                    numEquit > 0)
+                {
+                    return Conflict(GeneraleRetour.BuildConflict(
+                        detail: "La police n'est pas encore validée, veuillez la valider dans l'outil métier.",
+                        instance: HttpContext.Request.Path
+                    ));
+                }
+
+
+
+
 
                 string numeroQuittance = Convert.ToString(quittance["NUMEQUIT"]) ?? "";
                 string numeroPolice = Convert.ToString(quittance["NUMEPOLI"]) ?? "";
@@ -3014,7 +3030,7 @@ WHERE vr.CODEINTE = :codeInte
                 // =====================================================
 
                 string numQuittance = body.numQuittance.Trim();
-                string sqlQuittance = @"SELECT q.NUMEQUIT, q.NUMEPOLI,q.NUMEAVEN, q.CODEINTE FROM QUITTANCE q WHERE q.NUMEQUIT = :numQuittance";
+                string sqlQuittance = @"SELECT q.NUMEQUIT, q.NUMEPOLI,q.NUMEAVEN, q.CODEINTE, q. FROM QUITTANCE q WHERE q.NUMEQUIT = :numQuittance AND q.CODTYPQU = 'C'";
 
                 var parametreQuittance = new Dictionary<string, object>
                 {
@@ -3038,14 +3054,47 @@ WHERE vr.CODEINTE = :codeInte
 
                 if (rowsQuittance == null || !rowsQuittance.Any())
                 {
-                    return NotFound(GeneraleRetour.BuildNotFound(detail: "Aucune quittance trouvée.", instance: HttpContext.Request.Path));
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "La police est introuvable dans le système métier.", instance: HttpContext.Request.Path));
                 }
 
                 var rowQuittance = rowsQuittance.First();
 
+
+                if (rowQuittance.ContainsKey("NUMEQUIT") &&
+                    int.TryParse(rowQuittance["NUMEQUIT"]?.ToString(), out int numEquit) &&
+                    numEquit > 0)
+                {
+                    return Conflict(GeneraleRetour.BuildConflict(
+                        detail: "La police n'est pas encore validée, veuillez la valider dans l'outil métier.",
+                        instance: HttpContext.Request.Path
+                    ));
+                }
+
+
+
                 string codeIntermediaire = rowQuittance["CODEINTE"]?.ToString();
                 string numPolice = rowQuittance["NUMEPOLI"]?.ToString();
                 string numAvenant = rowQuittance["NUMEAVEN"]?.ToString();
+
+
+                DateTime? dateEffetQuittance =
+                    rowQuittance.ContainsKey("DATEEFFE")
+                    && DateTime.TryParse(rowQuittance["DATEEFFE"]?.ToString(), out var dateEffet)
+                        ? dateEffet
+                        : null;
+
+                DateTime? dateEcheanceQuittance =
+                    rowQuittance.ContainsKey("DATEECHE")
+                    && DateTime.TryParse(rowQuittance["DATEECHE"]?.ToString(), out var dateEcheance)
+                        ? (
+                            dateEffetQuittance.HasValue
+                            && dateEffetQuittance.Value >= dateEcheance.AddMonths(1)
+                                ? dateEcheance
+                                : dateEcheance.AddDays(1)
+                          )
+                        : null;
+
+
 
                 var intermediaire = await _dbContext.t_site
                     .FirstOrDefaultAsync(x =>
@@ -3068,6 +3117,16 @@ WHERE vr.CODEINTE = :codeInte
                     return BadRequest(
                         GeneraleRetour.BuildBadRequest(
                             detail: "Le code e-ATCI de l'intermédiaire est manquant",
+                            instance: HttpContext.Request.Path
+                        )
+                    );
+                }
+
+                if (dateEffetQuittance < DateTime.Today)
+                {
+                    return BadRequest(
+                        GeneraleRetour.BuildBadRequest(
+                            detail: "La date d'effet de la police est antérieure à la date du jour",
                             instance: HttpContext.Request.Path
                         )
                     );
@@ -3698,6 +3757,9 @@ WHERE
                     r_num_avenant = numAvenant,
                     r_num_quittance = numQuittance,
                     r_code_intermediaire = codeIntermediaire,
+                    r_date_effet = dateEffetQuittance,
+                    r_date_echeance = dateEcheanceQuittance,
+                    r_date_souscription = DateTime.UtcNow,
                     r_num_police = numPolice,
                     r_request_json = requestJson,
                     r_statut_asaci = STATUT_SOUSCRIPTION.EN_ATTENTE
@@ -4444,7 +4506,7 @@ WHERE
         }
 
 
-
+        [NonAction]
         public static string SqlReplace(string expression, params string[] caracteres)
         {
             string resultat = $"TRIM({expression})";

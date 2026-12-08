@@ -69,6 +69,8 @@ namespace print_attestation.Model
         public string? r_type_remorque { get; set; }
         public string? r_annee_remorque { get; set; }
         public string? r_chautire { get; set; }
+        public bool? r_atd_en_attente_synchro { get; set; } = false;
+        public bool? r_atd_synchronise { get; set; } = false;
 
 
         [Required]
