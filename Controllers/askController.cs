@@ -2251,6 +2251,160 @@ ON q.CODEASSU = a.CODEASSU
         }
 
 
+        [Authorize]
+        [HttpPost("polices")]
+        public async Task<IActionResult> GetDetailQuittanceByNumeroPolice([FromBody] searchPoliceDto body)
+        {
+
+            string descRoute = $"Détail de la police";
+            try
+            {
+                t_user dataUser = GetInfoUser();
+
+                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_DETAIL_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Consulter le détail de la police : {body.codeIntermediaire} - {body.numPolice} - {body.numAvenant}");
+
+
+               if (body == null)
+                {
+                    return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Le corps de la requête est manquant.", instance: HttpContext.Request.Path));
+                }
+
+               if (string.IsNullOrWhiteSpace(body.codeIntermediaire))
+                {
+                    return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Le code de l'intermédiaire est obligatoire.", instance: HttpContext.Request.Path));
+                }
+
+                if (string.IsNullOrWhiteSpace(body.numPolice))
+                {
+                    return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Le numéro de la police est obligatoire.", instance: HttpContext.Request.Path));
+                }
+
+
+
+
+                // ==========================================
+                // 1. RECHERCHE DES INFORMATIONS DE QUITTANCE
+                // ==========================================
+
+                string sql = @"
+            SELECT
+                q.NUMEQUIT,
+                q.NUMEPOLI,
+                q.CODEINTE,
+                q.NUMEAVEN,
+                q.PRIMNETT,
+                q.PRIMTOTA,
+                q.CREE__LE,
+                q.CODECATE,
+                q.DATEEFFE,
+                q.DATEECHE,
+                a.CODEASSU,
+                a.ADRASSAR,
+                TRIM(a.RAISSOCI || ' ' || a.PRENASSU) AS ""NOM_SOUSCRIPTEUR"",
+                i.RAISOCIN
+            FROM QUITTANCE q
+          
+            LEFT JOIN ASSURE a
+                ON q.CODEASSU = a.CODEASSU
+            LEFT JOIN INTERMEDIAIRE i
+                ON q.CODEINTE = i.CODEINTE
+            WHERE q.NUMEPOLI = :numPolice AND q.CODEINTE = :codeIntermediaire AND NVL(q.NUMEAVEN, 0) = NVL(:numAvenant, 0)";
+
+                var parameters = new Dictionary<string, object>
+        {
+            { ":numPolice", body.numPolice?.Trim() },
+            { ":codeIntermediaire", body.codeIntermediaire?.Trim() },
+            { ":numAvenant", body.numAvenant?.Trim() }
+        };
+
+                // Restriction selon les habilitations
+                if (User.HasScope(Scopes.utilisateur) ||
+                    User.HasScope(Scopes.responsable_intermediaire) ||
+                    User.HasScope(Scopes.bureau_direct))
+                {
+                    string codeInte = dataUser.r_site?.r_code;
+
+                    if (string.IsNullOrWhiteSpace(codeInte))
+                        return Forbid();
+
+                    sql += " AND q.CODEINTE = :codeIntermediaire";
+
+                    parameters[":codeIntermediaire"] = codeInte;
+                }
+
+                var rows = await _oracleService.ExecuteQueryAsync(
+                    sql, parameters);
+
+                if (rows == null || !rows.Any())
+                {
+                    return NotFound(new
+                    {
+                        message = "Aucune quittance trouvée."
+                    });
+                }
+
+                var row = rows.First();
+
+
+
+
+                var result = new PoliceResponseDto
+                {
+                    numPolice = row["NUMEPOLI"]?.ToString(),
+                    numQuittance = row["NUMEQUIT"]?.ToString(),
+                    numAvenant = row["NUMEAVEN"]?.ToString(),
+
+                    codeIntermediaire = row["CODEINTE"]?.ToString(),
+                    nomIntermediaire = row["RAISOCIN"]?.ToString(),
+
+                    dateEffet = row["DATEEFFE"] == null ||
+                                row["DATEEFFE"] == DBNull.Value
+                        ? null : Convert.ToDateTime(row["DATEEFFE"]),
+
+                    dateEcheance = row["DATEECHE"] == null ||
+                                   row["DATEECHE"] == DBNull.Value
+                        ? null : Convert.ToDateTime(row["DATEECHE"]),
+
+                    dateCreation = row["CREE__LE"] == null ||
+                                   row["CREE__LE"] == DBNull.Value
+                        ? null : Convert.ToDateTime(row["CREE__LE"]),
+
+                    primeNette = row["PRIMNETT"] == null ||
+                                 row["PRIMNETT"] == DBNull.Value
+                        ? null : Convert.ToDecimal(row["PRIMNETT"]),
+
+                    primeTotale = row["PRIMTOTA"] == null ||
+                                  row["PRIMTOTA"] == DBNull.Value
+                        ? null : Convert.ToDecimal(row["PRIMTOTA"]),
+
+                    nomAssure = row["NOM_SOUSCRIPTEUR"]?.ToString(),
+
+                };
+
+                return Ok(result);
+            }
+            catch (OracleNetworkException ex)
+            {
+                _logger.LogError(ex, "[EndPoint {Route}] Oracle indisponible", descRoute);
+                return StatusCode(503, GeneraleRetour.BuildProblemResponse(
+                    new GeneraleRetour
+                    {
+                        status = 503,
+                        detail = "Le service est temporairement indisponible. Veuillez réessayer dans quelques instants."
+                    },
+                    instance: HttpContext.Request.Path));
+
+            }
+            catch (Exception ex)
+            {
+
+                _logger.LogError(ex, "[EndPoint {Route}] Erreur lors de la récupération du détail de la police", descRoute);
+
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(detail: "Une erreur est survenue lors de la récupération de la police.", instance: HttpContext.Request.Path));
+
+            }
+        }
+
 
         [Authorize]
         [HttpGet("polices/{numQuittance}/vehicules")]
@@ -3465,7 +3619,20 @@ WHERE
                     date_effet = row.ContainsKey("date_effet") ? (row["date_effet"]?.ToString()) : null,
                     //  date_echeance = row.ContainsKey("date_echeance") ? (row["date_echeance"]?.ToString()) : null,
 
-                    date_echeance = row.ContainsKey("date_echeance") && DateTime.TryParse(row["date_echeance"]?.ToString(), out var dateEcheance) ? dateEcheance.AddDays(1).ToString("yyyy-MM-dd") : null,
+                    //   date_echeance = row.ContainsKey("date_echeance") && DateTime.TryParse(row["date_echeance"]?.ToString(), out var dateEcheance) ? dateEcheance.AddDays(1).ToString("yyyy-MM-dd") : null,
+
+
+
+                    date_echeance = row.ContainsKey("date_echeance") && DateTime.TryParse(row["date_echeance"]?.ToString(), out var dateEcheance)
+                    ? (
+                    row.ContainsKey("date_effet")
+                    && DateTime.TryParse(row["date_effet"]?.ToString(), out var dateEffet)
+                    && dateEffet >= dateEcheance.AddMonths(1)
+                    ? dateEcheance.ToString("yyyy-MM-dd")
+                    : dateEcheance.AddDays(1).ToString("yyyy-MM-dd")
+                    ) : null,
+
+
                     genre_vehicule = row.ContainsKey("genre_vehicule") ? row["genre_vehicule"]?.ToString() : "NA",
                     numero_immatriculation = row.ContainsKey("numero_immatriculation") ? ReplaceString(row["numero_immatriculation"]?.ToString(), caracteres) : "NA",
                     type_vehicule = row.ContainsKey("type_vehicule") ? row["type_vehicule"]?.ToString() : "NA",
@@ -3963,7 +4130,7 @@ WHERE
 
 
 
-                var result = await _ServiceAsaci.ListerLesAttestations(requestId);
+                var result = await _ServiceAsaci.ListerAttestationsAsync(requestId);
 
                 if (result == null)
                     return StatusCode(502, "Aucune réponse reçue de PPGateway.");

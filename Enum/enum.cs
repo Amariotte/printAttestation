@@ -14,6 +14,14 @@ public enum STATUT_SMS
 }
 
 
+public enum RequeteEditionLogStatut
+{
+    SUCCES,
+    ECHEC,
+    EN_COURS
+}
+
+
 public enum TYPE_UTILISATEUR
 {
     ADMINISTRATEUR = 1,

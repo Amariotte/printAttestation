@@ -914,6 +914,67 @@ namespace print_attestation.Migrations
                     b.ToTable("t_requete_edition_ligne");
                 });
 
+            modelBuilder.Entity("print_attestation.Model.t_requete_edition_log", b =>
+                {
+                    b.Property<int>("r_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("r_id"));
+
+                    b.Property<string>("r_code_http")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("r_created_at")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("r_created_by")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("r_duree_ms")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("r_endpoint")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_erreur")
+                        .HasColumnType("longtext");
+
+                    b.Property<bool>("r_is_active")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("r_is_delete")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("r_methode_http")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_reponse_json")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_request_id")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_requete_json")
+                        .HasColumnType("longtext");
+
+                    b.Property<int?>("r_statut")
+                        .HasColumnType("int");
+
+                    b.Property<string>("r_type_operation")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("r_updated_at")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("r_updated_by")
+                        .HasColumnType("int");
+
+                    b.HasKey("r_id");
+
+                    b.ToTable("t_requete_edition_log");
+                });
+
             modelBuilder.Entity("print_attestation.Model.t_session", b =>
                 {
                     b.Property<int>("r_id")

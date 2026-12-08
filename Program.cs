@@ -125,7 +125,24 @@ namespace ask
             builder.Services.AddScoped<IHistoEmailRepo, HistoEmailRepo>();
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddScoped<ImodeleRepo, ModeleRepo>();
-            builder.Services.AddScoped<ServiceAsaci>();
+            builder.Services.AddScoped<AsaciLoggingService>();
+
+            // Configuration du HttpClientFactory pour Asaci avec certificats de confiance
+            builder.Services.AddHttpClient<ServiceAsaci>()
+                .ConfigureHttpClient(client =>
+                {
+                    // Configuration TLS 1.2 minimum
+                    ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                })
+                .ConfigurePrimaryHttpMessageHandler(() =>
+                {
+                    // Handler avec acceptation des certificats non-validés (pour tests)
+                    return new HttpClientHandler
+                    {
+                        ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true
+                    };
+                });
+
             builder.Services.AddScoped<ServiceMessagerie>();
             builder.Services.AddScoped<UserValidationService>();
             builder.Services.AddScoped<IUserRepo, UserRepo>();

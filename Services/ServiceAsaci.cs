@@ -12,15 +12,49 @@ namespace print_attestation.Services
 {
     public class ServiceAsaci
     {
+        // Constantes des opérations
+        private static class AsaciOperations
+        {
+            public const string Imprimer_Cedeao = "TELECHARGER_CEDEAO";
+            public const string Lister_Attestations = "LISTER_ATTESTATIONS";
+            public const string Creer_Souscription = "CREER_SOUSCRIPTION";
+            public const string Regenerer_Lien = "REGENERER_LIEN";
+            public const string Verifier_Prime = "VERIFIER_PRIME";
+            public const string Consulter_Reglement = "CONSULTER_REGLEMENT";
+            public const string Ouvrir_Paiement = "OUVRIR_PAIEMENT";
+            public const string Creer_Avenant = "CREER_AVENANT";
+            public const string Suivre_Statut = "SUIVRE_STATUT";
+        }
+
+        // Constantes HTTP
+        private static class HttpMethods
+        {
+            public const string MethodGet = "GET";
+            public const string MethodPost = "POST";
+        }
+
+        // Constantes de messages
+        private static class ErrorMessages
+        {
+            public const string RecordNotFound = "Record not found!";
+            public const string AttestationNotGenerated = "L'attestation digitale n'a pas encore été générée ou le numéro d'attestation n'est pas correct.";
+            public const string SystemError = "Erreur Système, Veuillez contacter l'administrateur";
+        }
 
         private readonly ParamAsaci _paramData;
         private readonly ILogger<ServiceAsaci> _logger;
         private readonly HttpClient _client;
-        public ServiceAsaci(IOptions<ParamAsaci> paramData, ILogger<ServiceAsaci> logger)
+        private readonly AsaciLoggingService _asaciLogger;
+        public ServiceAsaci(
+            HttpClient client,
+            IOptions<ParamAsaci> paramData, 
+            ILogger<ServiceAsaci> logger, 
+            AsaciLoggingService asaciLogger = null)
         {
-            _paramData = paramData.Value;
-            _logger = logger;
-            _client = new HttpClient();
+            _client = client ?? throw new ArgumentNullException(nameof(client));
+            _paramData = paramData?.Value ?? throw new ArgumentNullException(nameof(paramData));
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            _asaciLogger = asaciLogger;
         }
 
         public async Task<GeneraleRetour> printCedeao(string numAttestation)
@@ -134,137 +168,17 @@ namespace print_attestation.Services
 
             string json = JsonConvert.SerializeObject(request, jsonSettings);
 
-            return EnvoyerRequeteAsync(HttpMethod.Post, "souscriptions/old", request, idempotencyKey, cancellationToken);
+            return EnvoyerRequeteAsync(HttpMethod.Post, "souscriptions/old", AsaciOperations.Creer_Souscription, request, idempotencyKey, cancellationToken);
         }
 
-        public async Task<GeneraleRetour> ListerLesAttestations(string requestId)
-        {
-            var service = new GeneraleRetour();
-
-            try
-            {
-                if (string.IsNullOrWhiteSpace(requestId))
-                {
-                    service.status = 400;
-                    service.title = "Paramètre invalide";
-                    service.detail = "La référence de la demande est obligatoire.";
-                    return service;
-                }
-
-                string url = $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}/attestations";
-
-                // Log de la requête
-                _logger.LogInformation($"[ASACI REQUEST] Method: GET | URL: {url}");
-
-                using (var httpRequest = new HttpRequestMessage(HttpMethod.Get, url))
-                {
-                    httpRequest.Headers.Authorization =
-                        new AuthenticationHeaderValue("Bearer", _paramData.token);
-
-                    httpRequest.Headers.Accept.Add(
-                        new MediaTypeWithQualityHeaderValue("application/json"));
-
-                    // Envoi de la requête
-                    using (var response = await _client.SendAsync(httpRequest))
-                    {
-                        var content = await response.Content.ReadAsStringAsync();
-
-                        // Log de la réponse
-                        _logger.LogInformation($"[ASACI RESPONSE] Status Code: {(int)response.StatusCode} | URL: {url}");
-                        _logger.LogInformation($"[ASACI RESPONSE BODY] {content}");
-
-                        service.status = (int)response.StatusCode;
-
-                        switch (service.status)
-                        {
-                            // Accès non autorisé
-                            case 401:
-                                service.title = "Accès non autorisé";
-                                service.detail = "Vous n'êtes pas autorisé à effectuer cette opération.";
-                                break;
-
-                            // Erreur de validation
-                            case 422:
-                                service.title = "Erreur de validation";
-
-                                TryExtractApiError(content, out string erreur422);
-
-                                service.detail = !string.IsNullOrWhiteSpace(erreur422)
-                                    ? erreur422
-                                    : "Les données transmises sont invalides.";
-                                break;
-
-                            // Succès
-                            case 200:
-                            case 201:
-                                service.data = content;
-                                service.title = "Liste des attestations";
-                                service.detail = "La liste des attestations a été récupérée avec succès.";
-                                break;
-
-                            // Autres statuts
-                            default:
-                                if (TryExtractApiError(content, out string erreur))
-                                {
-                                    service.title = "Erreur API ASACI";
-                                    service.detail = erreur;
-                                }
-                                else
-                                {
-                                    service.title = "Erreur API ASACI";
-                                    service.detail =
-                                        "Une erreur inattendue est survenue lors du traitement " +
-                                        "de votre demande. Veuillez réessayer ultérieurement.";
-                                }
-
-                                _logger.LogError(
-                                    "Erreur API ASACI : {StatusCode} - {Content}",
-                                    service.status,
-                                    content);
-                                break;
-                        }
-
-                        return service;
-                    }
-                }
-            }
-            catch (HttpRequestException ex)
-            {
-                _logger.LogError(ex, "Erreur de communication avec l'API ASACI.");
-
-                service.status = 503;
-                service.title = "Service indisponible";
-                service.detail = "Impossible de joindre le serveur ASACI.";
-                return service;
-            }
-            catch (TaskCanceledException ex)
-            {
-                _logger.LogError(ex, "Délai d'attente dépassé lors de l'appel ASACI.");
-
-                service.status = 504;
-                service.title = "Délai d'attente dépassé";
-                service.detail = "Le serveur ASACI n'a pas répondu dans le délai imparti.";
-                return service;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erreur lors de la récupération des attestations.");
-
-                service.status = 500;
-                service.title = "Erreur interne";
-                service.detail = "Une erreur interne est survenue.";
-                return service;
-            }
-        }
-
-
+      
         public Task<GeneraleRetour> ConsulterSouscriptionAsync(string requestId, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(requestId))
                 return Task.FromResult(new GeneraleRetour { status = 400, title = "Identifiant manquant", detail = "Le request_id est obligatoire." });
 
             string endpoint = $"souscriptions/{Uri.EscapeDataString(requestId)}";
-            return EnvoyerRequeteAsync(HttpMethod.Get, endpoint, cancellationToken: cancellationToken);
+            return EnvoyerRequeteAsync(HttpMethod.Get, endpoint, AsaciOperations.Creer_Souscription, cancellationToken: cancellationToken);
         }
 
         public async Task<GeneraleRetour> RegenererLienSouscriptionAsync(string requestId)
@@ -445,7 +359,7 @@ namespace print_attestation.Services
                 return Task.FromResult(new GeneraleRetour { status = 400, title = "Identifiant manquant", detail = "Le request_id est obligatoire." });
 
             string endpoint = $"souscriptions/{Uri.EscapeDataString(requestId)}/attestations";
-            return EnvoyerRequeteAsync(HttpMethod.Get, endpoint, cancellationToken: cancellationToken);
+            return EnvoyerRequeteAsync(HttpMethod.Get, endpoint, AsaciOperations.Lister_Attestations, cancellationToken: cancellationToken);
         }
 
         public async Task<GeneraleRetour> ControlerPrimeAsync(string requestId, ControlePrimeRequest parametres = null)
@@ -583,124 +497,28 @@ namespace print_attestation.Services
 
             string endpoint = $"souscriptions/{Uri.EscapeDataString(requestId)}/paiement";
 
-            return EnvoyerRequeteAsync(HttpMethod.Post, endpoint, cancellationToken: cancellationToken);
+            return EnvoyerRequeteAsync(HttpMethod.Post, endpoint, AsaciOperations.Ouvrir_Paiement, cancellationToken: cancellationToken);
         }
 
 
 
 
-        public async Task<GeneraleRetour> ConsulterReglementAsync(string requestId)
+        public Task<GeneraleRetour> ConsulterReglementAsync(string requestId, CancellationToken cancellationToken = default)
         {
             var service = new GeneraleRetour();
 
-            try
-            {
                 if (string.IsNullOrWhiteSpace(requestId))
                 {
                     service.status = 400;
                     service.title = "Identifiant manquant";
                     service.detail = "Le request_id est obligatoire.";
-                    return service;
+                    return Task.FromResult(service);
                 }
 
-                string url =
-                    $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}/reglement";
 
-                // Log de la requête
-                _logger.LogInformation($"[ASACI REQUEST] Method: GET | URL: {url}");
-
-                using (var request = new HttpRequestMessage(HttpMethod.Get, url))
-                {
-                    request.Headers.Authorization =
-                        new System.Net.Http.Headers.AuthenticationHeaderValue(
-                            "Bearer",
-                            _paramData.token
-                        );
-
-                    request.Headers.Accept.Add(
-                        new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue(
-                            "application/json"
-                        )
-                    );
-
-                    using (var response = await _client.SendAsync(request))
-                    {
-                        string responseBody =
-                            await response.Content.ReadAsStringAsync();
-
-                        // Log de la réponse
-                        _logger.LogInformation($"[ASACI RESPONSE] Status Code: {(int)response.StatusCode} | URL: {url}");
-                        _logger.LogInformation($"[ASACI RESPONSE BODY] {responseBody}");
-
-                        service.status = (int)response.StatusCode;
-                        service.data = responseBody;
-
-                        if (response.IsSuccessStatusCode)
-                        {
-                            service.title = "Consultation du règlement";
-
-                            var json =
-                                Newtonsoft.Json.Linq.JObject.Parse(responseBody);
-
-                            bool paid =
-                                json["payment"]?["paid"]?.Value<bool>() ?? false;
-
-                            bool issued =
-                                json["certificates"]?["issued"]?.Value<bool>() ?? false;
-
-                            if (paid && issued)
-                            {
-                                service.detail =
-                                    "Paiement confirmé et attestations éditées.";
-                            }
-                            else if (paid)
-                            {
-                                service.detail =
-                                    "Paiement confirmé. Les attestations ne sont pas encore éditées.";
-                            }
-                            else
-                            {
-                                service.detail =
-                                    "Le règlement n'est pas encore confirmé.";
-                            }
-                        }
-                        else
-                        {
-                            var json =
-                                Newtonsoft.Json.Linq.JObject.Parse(responseBody);
-
-                            var erreur = json["errors"]?.FirstOrDefault();
-
-                            service.title =
-                                erreur?["title"]?.ToString() ?? "Erreur PPGateway";
-
-                            service.detail =
-                                erreur?["detail"]?.ToString()
-                                ?? "Impossible de consulter le règlement.";
-                        }
-                    }
-                }
-            }
-            catch (TaskCanceledException)
-            {
-                service.status = 504;
-                service.title = "Timeout";
-                service.detail = "Le serveur PPGateway ne répond pas.";
-            }
-            catch (Newtonsoft.Json.JsonException ex)
-            {
-                service.status = 502;
-                service.title = "Réponse invalide";
-                service.detail = ex.Message;
-            }
-            catch (Exception ex)
-            {
-                service.status = 500;
-                service.title = "Erreur interne";
-                service.detail = ex.Message;
-            }
-
-            return service;
+                string endpoint = $"souscriptions/{Uri.EscapeDataString(requestId)}/reglement";
+                return EnvoyerRequeteAsync(HttpMethod.Post, endpoint, AsaciOperations.Consulter_Reglement, cancellationToken: cancellationToken);
+ 
         }
 
 
@@ -719,22 +537,20 @@ namespace print_attestation.Services
 
             string endpoint = $"souscriptions/{Uri.EscapeDataString(requestId)}/statut";
 
-            return EnvoyerRequeteAsync(HttpMethod.Get, endpoint, cancellationToken: cancellationToken);
+            return EnvoyerRequeteAsync(HttpMethod.Get, endpoint, AsaciOperations.Suivre_Statut, cancellationToken: cancellationToken);
         }
 
 
-        public async Task<GeneraleRetour> CreerAvenantAsync(string requestId, AvenantRequest parametres)
+        public Task<GeneraleRetour> CreerAvenantAsync(string requestId, AvenantRequest parametres, CancellationToken cancellationToken = default)
         {
             var service = new GeneraleRetour();
 
-            try
-            {
                 if (string.IsNullOrWhiteSpace(requestId))
                 {
                     service.status = 400;
                     service.title = "Identifiant manquant";
                     service.detail = "Le request_id est obligatoire.";
-                    return service;
+                    return Task.FromResult(service);
                 }
 
                 if (parametres?.Donnees == null)
@@ -742,95 +558,11 @@ namespace print_attestation.Services
                     service.status = 400;
                     service.title = "Données manquantes";
                     service.detail = "Les données de l'avenant sont obligatoires.";
-                    return service;
+                    return Task.FromResult(service);
                 }
 
-                string url =
-                    $"{_paramData.urlGateway.TrimEnd('/')}/souscriptions/{Uri.EscapeDataString(requestId)}/avenants";
-
-                string jsonContent =
-                    Newtonsoft.Json.JsonConvert.SerializeObject(parametres.Donnees);
-
-                // Log de la requête
-                _logger.LogInformation($"[ASACI REQUEST] Method: POST | URL: {url}");
-                _logger.LogInformation($"[ASACI REQUEST BODY] {jsonContent}");
-
-                using (var request = new HttpRequestMessage(HttpMethod.Post, url))
-                {
-                    request.Headers.Authorization =
-                        new System.Net.Http.Headers.AuthenticationHeaderValue(
-                            "Bearer",
-                            _paramData.token
-                        );
-
-                    request.Headers.Accept.Add(
-                        new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue(
-                            "application/json"
-                        )
-                    );
-
-                    request.Content = new StringContent(
-                        jsonContent,
-                        System.Text.Encoding.UTF8,
-                        "application/json"
-                    );
-
-                    using (var response = await _client.SendAsync(request))
-                    {
-                        string responseBody =
-                            await response.Content.ReadAsStringAsync();
-
-                        // Log de la réponse
-                        _logger.LogInformation($"[ASACI RESPONSE] Status Code: {(int)response.StatusCode} | URL: {url}");
-                        _logger.LogInformation($"[ASACI RESPONSE BODY] {responseBody}");
-
-                        service.status = (int)response.StatusCode;
-                        service.data = responseBody;
-
-                        if (response.IsSuccessStatusCode)
-                        {
-                            service.title = "Demande d'avenant transmise";
-                            service.detail =
-                                "La demande de création d'avenant a été envoyée à PPGateway.";
-                        }
-                        else
-                        {
-                            var json =
-                                Newtonsoft.Json.Linq.JObject.Parse(responseBody);
-
-                            var erreur = json["errors"]?.FirstOrDefault();
-
-                            service.title =
-                                erreur?["title"]?.ToString()
-                                ?? "Erreur PPGateway";
-
-                            service.detail =
-                                erreur?["detail"]?.ToString()
-                                ?? "Impossible de créer l'avenant.";
-                        }
-                    }
-                }
-            }
-            catch (TaskCanceledException)
-            {
-                service.status = 504;
-                service.title = "Timeout";
-                service.detail = "Le serveur PPGateway ne répond pas.";
-            }
-            catch (Newtonsoft.Json.JsonException ex)
-            {
-                service.status = 502;
-                service.title = "Réponse invalide";
-                service.detail = ex.Message;
-            }
-            catch (Exception ex)
-            {
-                service.status = 500;
-                service.title = "Erreur interne";
-                service.detail = ex.Message;
-            }
-
-            return service;
+                string endpoint = $"souscriptions/{Uri.EscapeDataString(requestId)}/avenants";
+                return EnvoyerRequeteAsync(HttpMethod.Post, endpoint, AsaciOperations.Creer_Avenant, body: parametres, cancellationToken: cancellationToken);
         }
 
 
@@ -840,7 +572,7 @@ namespace print_attestation.Services
 
 
 
-        private async Task<GeneraleRetour> EnvoyerRequeteAsync(HttpMethod method, string endpoint, object body = null, string idempotencyKey = null, CancellationToken cancellationToken = default)
+        private async Task<GeneraleRetour> EnvoyerRequeteAsync(HttpMethod method, string endpoint,string typeOperation, object body = null, string idempotencyKey = null, CancellationToken cancellationToken = default)
         {
             var service = new GeneraleRetour();
 

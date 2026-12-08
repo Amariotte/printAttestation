@@ -16,6 +16,7 @@ namespace print_attestation.ContextDb
         // DbSets
         public DbSet<t_requete_edition> t_requete_edition { get; set; } = null!;
         public DbSet<t_requete_edition_ligne> t_requete_edition_ligne { get; set; } = null!;
+        public DbSet<t_requete_edition_log> t_requete_edition_log { get; set; } = null!;
         public DbSet<t_user> t_user { get; set; } = null!;
         public DbSet<t_histo_sms> t_histo_sms { get; set; } = null!;
         public DbSet<t_histo_email> t_histo_email { get; set; } = null!;
