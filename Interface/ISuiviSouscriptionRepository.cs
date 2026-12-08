@@ -11,9 +11,9 @@ namespace print_attestation.Interface
         // Demandes non terminées + demandes clôturées
         // dont les attestations ne sont pas encore récupérées.
         Task<List<DemandeSuiviDto>> GetDemandesASuivreAsync();
-        Task GetRequeteEditionLigneASuivreAsync();
-        
+        Task<List<string>> GetDemandesARecupererAttestationAsync();
 
+        Task GetRequeteEditionLigneASuivreAsync();
         // Mise à jour du statut et de la réponse PPGateway.
         Task MettreAJourStatutAsync( string requestId,string statut,string reponseJson);
 

@@ -733,6 +733,12 @@ namespace print_attestation.Migrations
                     b.Property<string>("r_annee_remorque")
                         .HasColumnType("longtext");
 
+                    b.Property<bool?>("r_atd_en_attente_synchro")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool?>("r_atd_synchronise")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<string>("r_boite_postale")
                         .HasColumnType("longtext");
 

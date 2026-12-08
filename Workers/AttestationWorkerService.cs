@@ -45,6 +45,9 @@ namespace print_attestation.Workers
 
                     // Traiter la récupération des attestations
                     await TraiterRecuperationAttestationsAsync(stoppingToken);
+
+                    // Mise à des liens
+                    await TraiterRecuperationAttestationsAsync(stoppingToken);
                 }
                 catch (OperationCanceledException)
                     when (stoppingToken.IsCancellationRequested)
@@ -169,11 +172,7 @@ namespace print_attestation.Workers
         /// <summary>
         /// Récupère les attestations pour une demande spécifique
         /// </summary>
-        private async Task RecupererAttestationsAsync(
-            string requestId,
-            ServiceAsaci serviceAsaci,
-            ISuiviSouscriptionRepository repository,
-            CancellationToken cancellationToken)
+        private async Task RecupererAttestationsAsync( string requestId,  ServiceAsaci serviceAsaci,ISuiviSouscriptionRepository repository,    CancellationToken cancellationToken)
         {
             _logger.LogInformation("Recherche des attestations pour {RequestId}", requestId);
 

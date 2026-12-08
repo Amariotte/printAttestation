@@ -133,6 +133,8 @@ namespace ask
                 {
                     // Configuration TLS 1.2 minimum
                     ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+                    // Augmentation du timeout à 5 minutes (300 secondes)
+                    client.Timeout = TimeSpan.FromSeconds(300);
                 })
                 .ConfigurePrimaryHttpMessageHandler(() =>
                 {

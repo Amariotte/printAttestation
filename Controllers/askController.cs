@@ -3018,11 +3018,9 @@ WHERE vr.CODEINTE = :codeInte
                 await _traceService.TraceActionAsync(TYPE_ACTION.FAIRE_UNE_SOUCRIPTION, userId: dataUser.r_id, userEmail: dataUser.r_email, description: "Faire une souscription de la police : quittance : " + body.numQuittance);
 
 
-                int UserId = 0;
+                int UserId = body.userId.Value;
 
-                if (body.userId != null)
-                    UserId = body.userId.Value;
-                else
+                if (UserId <= 0)
                     UserId = dataUser.r_id;
 
                 // =====================================================

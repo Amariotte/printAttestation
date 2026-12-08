@@ -33,6 +33,7 @@ namespace print_attestation.Model
         public string? r_request_json { get; set; }
         public string? r_response_json { get; set; }
         public string? r_response_statut_json { get; set; }
+        public bool?  r_attestations_recuperees { get; set; } = false;
 
 
 
