@@ -4,8 +4,12 @@
     {
         public string? urlCedeao { get; set; }
         public string? urlGateway { get; set; }
+        public string? urlCore { get; set; }
         public string? token { get; set; }
         public string? codeCompagnie { get; set; }
+        public string? emailSuperProducteur { get; set; }
+        public string? passwordSuperProducteur { get; set; }
+
         public int timeoutSeconds { get; set; } = 300; // Défaut : 5 minutes
     }
 
