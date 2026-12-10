@@ -14,6 +14,15 @@ public enum STATUT_SMS
 }
 
 
+
+public enum ETAPE_ATTESTATIONS
+{
+    ETAPE_ATTESTATIONS_A_RECUPERER = 1,
+    ETAPE_ATTESTATIONS_RECUPEREES = 2,
+    ETAPE_ATTESTATIONS_DISTRIBUES = 3
+}
+
+
 public enum RequeteEditionLogStatut
 {
     SUCCES,

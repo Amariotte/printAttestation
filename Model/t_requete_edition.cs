@@ -33,7 +33,9 @@ namespace print_attestation.Model
         public string? r_request_json { get; set; }
         public string? r_response_json { get; set; }
         public string? r_response_statut_json { get; set; }
+        public string? r_response_attestations_json { get; set; }
         public bool?  r_attestations_recuperees { get; set; } = false;
+        public ETAPE_ATTESTATIONS?  r_etape_attestations { get; set; } = ETAPE_ATTESTATIONS.ETAPE_ATTESTATIONS_A_RECUPERER;
 
 
 

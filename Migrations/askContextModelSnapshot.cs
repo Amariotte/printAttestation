@@ -643,6 +643,9 @@ namespace print_attestation.Migrations
                     b.Property<DateTime?>("r_date_souscription")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("r_etape_attestations")
+                        .HasColumnType("int");
+
                     b.Property<string>("r_idempotency_key")
                         .HasColumnType("longtext");
 
@@ -680,6 +683,9 @@ namespace print_attestation.Migrations
                         .HasColumnType("longtext");
 
                     b.Property<string>("r_requete_id")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_response_attestations_json")
                         .HasColumnType("longtext");
 
                     b.Property<string>("r_response_json")
@@ -761,6 +767,9 @@ namespace print_attestation.Migrations
                         .HasColumnType("longtext");
 
                     b.Property<string>("r_code_genre_auto")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_int_ge")
                         .HasColumnType("longtext");
 
                     b.Property<string>("r_code_profession")
@@ -1256,6 +1265,49 @@ namespace print_attestation.Migrations
                     b.HasIndex("r_user_id", "r_created_at");
 
                     b.ToTable("t_trace_connexion");
+                });
+
+            modelBuilder.Entity("print_attestation.Model.t_type_avenant", b =>
+                {
+                    b.Property<int>("r_id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("r_id"));
+
+                    b.Property<string>("r_code_asaci_avenant_nv")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_asaci_avenant_stock")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("r_code_metier")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("r_created_at")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("r_created_by")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("r_is_active")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("r_is_delete")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("r_libelle")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("r_updated_at")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("r_updated_by")
+                        .HasColumnType("int");
+
+                    b.HasKey("r_id");
+
+                    b.ToTable("t_type_avenant");
                 });
 
             modelBuilder.Entity("print_attestation.Model.t_type_site", b =>

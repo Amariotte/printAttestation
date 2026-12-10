@@ -1,4 +1,6 @@
-﻿using print_attestation.Dtos.AsaciDto.Response;
+﻿using Newtonsoft.Json;
+using print_attestation.Dtos.AsaciDto.Response;
+using print_attestation.Enum;
 
 namespace print_attestation.Interface
 {
@@ -10,16 +12,26 @@ namespace print_attestation.Interface
     {
         // Demandes non terminées + demandes clôturées
         // dont les attestations ne sont pas encore récupérées.
-        Task<List<DemandeSuiviDto>> GetDemandesASuivreAsync();
-        Task<List<string>> GetDemandesARecupererAttestationAsync();
 
-        Task GetRequeteEditionLigneASuivreAsync();
+
+
+        Task InsertAttestationsRisques();
+
+        Task<List<string>> GetDemandesARecupererAttestationAsync();
+      
+
+        Task<List<string>> GetDemandesADistribuerAttestationAsync();
+       
+
+        Task<List<DemandeSuiviDto>> GetDemandesASuivreAsync();
+        Task EnregistrerAttestationsAsync(string requestId);
+
+
+        Task MettreAJourEtapeAttestation(string requestId, ETAPE_ATTESTATIONS etapeAttestation, string listeAttestationsJson);
         // Mise à jour du statut et de la réponse PPGateway.
-        Task MettreAJourStatutAsync( string requestId,string statut,string reponseJson);
+        Task MettreAJourStatutRequeteAsync(string requestId, string statut, string reponseJson);
 
         // Enregistrement de la réponse des attestations.
-        Task EnregistrerAttestationsAsync( string requestId, List<CertificateInfo> certificates);
-
 
 
 

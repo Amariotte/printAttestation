@@ -171,8 +171,10 @@ namespace ask
             builder.Services.AddHttpClient();
 
             builder.Services.AddScoped<ISuiviSouscriptionRepository, SuiviSouscriptionRepository>();
-           builder.Services.AddHostedService<GetStatutBackgroundService>();
+            builder.Services.AddHostedService<GetStatutBackgroundService>();
             builder.Services.AddHostedService<GetAttestationBackgroundService>();
+            builder.Services.AddHostedService<DistributionAttestationsWorkerService>();
+            builder.Services.AddHostedService<InsertAttestationsRisquesWorkerService>();
 
             Log.Logger = new LoggerConfiguration()
                 .ReadFrom.Configuration(builder.Configuration)

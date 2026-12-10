@@ -1,12 +1,11 @@
-﻿namespace print_attestation.Services
+namespace print_attestation.Services
 {
-
     using Dtos.AsaciDto.Response;
     using Interface;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Hosting;
+    using Microsoft.Extensions.Logging;
     using Newtonsoft.Json;
-    using Newtonsoft.Json.Linq;
 
     public class GetAttestationBackgroundService : BackgroundService
     {
@@ -16,8 +15,7 @@
         // Fréquence de vérification
         private readonly TimeSpan _intervalle = TimeSpan.FromSeconds(30);
 
-
-        public GetAttestationBackgroundService( IServiceScopeFactory scopeFactory,ILogger<GetAttestationBackgroundService> logger)
+        public GetAttestationBackgroundService(IServiceScopeFactory scopeFactory, ILogger<GetAttestationBackgroundService> logger)
         {
             _scopeFactory = scopeFactory;
             _logger = logger;
@@ -40,8 +38,7 @@
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(
-                        ex,"Erreur pendant le traitement automatique des demandes.");
+                    _logger.LogError(ex, "Erreur pendant le traitement automatique des demandes.");
                 }
 
                 try
@@ -55,11 +52,10 @@
                 }
             }
 
-            _logger.LogInformation(
-                "Service automatique de suivi arrêté.");
+            _logger.LogInformation("Service automatique de suivi arrêté.");
         }
 
-        private async Task TraiterDemandesAsync( CancellationToken cancellationToken)
+        private async Task TraiterDemandesAsync(CancellationToken cancellationToken)
         {
             using var scope = _scopeFactory.CreateScope();
 
@@ -69,7 +65,7 @@
 
             var demandes = await repository.GetDemandesARecupererAttestationAsync();
 
-            _logger.LogInformation( "{Nombre} demande(s) à contrôler.",demandes.Count);
+            _logger.LogDebug("{Nombre} demande(s) à contrôler.", demandes.Count);
 
             foreach (var requestId in demandes)
             {
@@ -77,7 +73,7 @@
 
                 try
                 {
-                    await RecupererAttestationsAsync(requestId, serviceAsaci, repository,cancellationToken);
+                    await RecupererAttestationsAsync(requestId, serviceAsaci, repository, cancellationToken);
                 }
                 catch (OperationCanceledException)
                     when (cancellationToken.IsCancellationRequested)
@@ -86,29 +82,20 @@
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError( ex,"Erreur de suivi pour {RequestId}", requestId);
+                    _logger.LogError(ex, "Erreur de suivi pour {RequestId}", requestId);
                 }
             }
         }
 
-     
-        private async Task RecupererAttestationsAsync(
-            string requestId,
-            ServiceAsaci serviceAsaci,
-            ISuiviSouscriptionRepository repository,
-            CancellationToken cancellationToken)
+        private async Task RecupererAttestationsAsync(string requestId, ServiceAsaci serviceAsaci, ISuiviSouscriptionRepository repository, CancellationToken cancellationToken)
         {
-            _logger.LogInformation(
-                "Recherche des attestations pour {RequestId}",
-                requestId);
+            _logger.LogDebug("Recherche des attestations pour {RequestId}", requestId);
 
-            var retourAttestations =
-                await serviceAsaci.ListerAttestationsAsync(requestId);
+            var retourAttestations = await serviceAsaci.ListerAttestationsAsync(requestId);
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (retourAttestations.status != 200 &&
-                retourAttestations.status != 201)
+            if (retourAttestations.status != 200 && retourAttestations.status != 201)
             {
                 _logger.LogWarning(
                     "Erreur récupération attestations {RequestId} : {Detail}",
@@ -125,25 +112,30 @@
             {
                 var json = JsonConvert.DeserializeObject<VerificationAttestationResponse>(retourAttestations.data);
 
+                if (json == null)
+                {
+                    _logger.LogWarning("Réponse JSON invalide ou vide pour {RequestId}", requestId);
+                    return;
+                }
+
                 bool available = json.available;
 
                 if (!available)
                 {
-                    _logger.LogInformation("Attestations pas encore disponibles : {RequestId}",requestId);
+                    _logger.LogDebug("Attestations pas encore disponibles : {RequestId}", requestId);
                     // La demande restera dans la liste à contrôler.
                     return;
                 }
 
                 // Enregistrement de la réponse complète
-                await repository.EnregistrerAttestationsAsync(requestId, json.certificates ?? []);
+                await repository.MettreAJourEtapeAttestation(requestId, ETAPE_ATTESTATIONS.ETAPE_ATTESTATIONS_RECUPEREES, retourAttestations.data);
 
-                _logger.LogInformation("Attestations récupérées et enregistrées : {RequestId}", requestId);
+                _logger.LogDebug("Attestations récupérées et enregistrées : {RequestId}", requestId);
             }
             catch (Exception ex)
             {
-                _logger.LogError( ex, "Erreur traitement attestations : {RequestId}",requestId);
+                _logger.LogError(ex, "Erreur traitement attestations : {RequestId}", requestId);
             }
         }
     }
-
 }

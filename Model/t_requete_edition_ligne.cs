@@ -48,6 +48,7 @@ namespace print_attestation.Model
 
         public string? r_type_moteur { get; set; } 
         public string? r_num_moteur { get; set; } 
+        public string? r_code_int_ge { get; set; } 
         public string? r_code_usage { get; set; } 
         public string? r_code_zone_tp { get; set; } 
         public string? r_code_zone { get; set; } 

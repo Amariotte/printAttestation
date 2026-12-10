@@ -1,9 +1,5 @@
 ﻿
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using print_attestation.Dtos.AsaciDto.Response;
 using print_attestation.Interface;
 using print_attestation.Services;
@@ -49,8 +45,7 @@ public class GetStatutBackgroundService : BackgroundService
         _logger.LogInformation( "Service de suivi des statuts ASACI arrêté.");
     }
 
-    private async Task TraiterDemandesAsync(
-        CancellationToken cancellationToken)
+    private async Task TraiterDemandesAsync(CancellationToken cancellationToken)
     {
         using var scope = _scopeFactory.CreateScope();
 
@@ -78,7 +73,13 @@ public class GetStatutBackgroundService : BackgroundService
 
                 if (retour.status == 401)
                 {
-                    await repository.MettreAJourStatutAsync(demande.requestId, "401", retour.data);
+                    await repository.MettreAJourStatutRequeteAsync(demande.requestId, "401", retour.data);
+                    continue;
+                }
+
+                if (retour.status == 404)
+                {
+                    await repository.MettreAJourStatutRequeteAsync(demande.requestId, "404", retour.data);
                     continue;
                 }
 
@@ -95,7 +96,7 @@ public class GetStatutBackgroundService : BackgroundService
                 // Lecture du JSON retourné par ASACI
                 var json = JsonConvert.DeserializeObject<StatutDemandeResponseDto>(retour.data);
 
-                var statut = json.status ;
+                var statut = json?.status;
 
                 if (string.IsNullOrWhiteSpace(statut))
                 {
@@ -104,9 +105,9 @@ public class GetStatutBackgroundService : BackgroundService
                 }
 
                 // Mise à jour en base
-                await repository.MettreAJourStatutAsync(demande.requestId, statut, retour.data);
+                await repository.MettreAJourStatutRequeteAsync(demande.requestId, statut, retour.data);
 
-                _logger.LogInformation("Statut actualisé : {RequestId} => {Statut}", statut);
+                _logger.LogInformation("Statut actualisé : {RequestId} => {Statut}", demande.requestId, statut);
             }
             catch (Exception ex)
             {

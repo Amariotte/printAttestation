@@ -27,139 +27,28 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
     /// Les demandes CLOTURE doivent également être récupérées
     /// tant que leurs attestations ne sont pas enregistrées.
     /// </summary>
-    public async Task<List<string>> GetDemandesARecupererAttestationAsync()
+    /// 
+    public async Task InsertAttestationsRisques()
     {
-        return await _context.t_requete_edition
+
+
+        var rqLines = await _context.t_requete_edition_ligne
             .AsNoTracking()
-            .Where(x =>
-                !string.IsNullOrEmpty(x.r_requete_id) &&
-                x.r_statut_asaci == STATUT_SOUSCRIPTION.CLOTURE.ToString() &&
-                (x.r_attestations_recuperees == false ||
-                 x.r_attestations_recuperees == null)
-            )
-            .Select(x => x.r_requete_id!)
+            .Include(x => x.r_requete_edition)
+            .Where(x => x.r_atd_en_attente_synchro == true)
             .ToListAsync();
-    }
 
-    /// <summary>
-    /// Met à jour le statut de la demande.
-    /// </summary>
-    public async Task MettreAJourStatutAsync(string requestId, string statut, string reponseJson)
-    {
-        var demande = await _context.t_requete_edition.FirstOrDefaultAsync(x => x.r_requete_id == requestId);
 
-        if (demande == null)
+        foreach (var d in rqLines)
         {
-            _logger.LogWarning("Demande introuvable : {RequestId}", requestId);
-            return;
-        }
 
 
-        var jsonStatut = JsonConvert.DeserializeObject<StatutDemandeResponseDto>(reponseJson);
 
-        if (jsonStatut.next_action?.tone == "bad" || statut == "401")
-        {
-            statut = STATUT_SOUSCRIPTION.A_CORRIGER.ToString();
-        }
-
-   
-        demande.r_statut_asaci = statut;
-        demande.r_response_statut_json = reponseJson;
-        _context.t_requete_edition.Update(demande);
-
-        await _context.SaveChangesAsync();
-    }
-
-    public async Task EnregistrerAttestationsAsync(string requestId, List<CertificateInfo> certificates)
-    {
-        var demande = await _context.t_requete_edition.FirstOrDefaultAsync(x => x.r_requete_id == requestId);
-
-        if (demande == null)
-        {
-            _logger.LogWarning("Demande introuvable pour les attestations : {RequestId}", requestId);
-            return;
-        }
-
-        foreach (var certificate in certificates)
-        {
-            var d = await _context.t_requete_edition_ligne
-         .FirstOrDefaultAsync(r => r.r_id_requete_edition_fk == demande.r_id && r.r_numero_immatriculation == certificate.licence_plate);
-
-            if (!(d == null))
+            // Insérer dans Oracle ATTESTATION_RISQUE après mise à jour du lien
+            try
             {
-                d.r_lien_attestation = certificate.download_link;
-                d.r_num_attestation = certificate.reference;
-                d.r_atd_en_attente_synchro = true;
-                _context.t_requete_edition_ligne.Update(d);
-            }
-            ;
 
-            _logger.LogInformation("Attestation insérée dans requete_edition_ligne : {LicencePlate}. Lignes affectées: {Count}", certificate.licence_plate);
-        }
-        
-        await _context.SaveChangesAsync();
-
-    _logger.LogInformation("Attestations enregistrées pour {RequestId}", requestId);
-    }
-
-
-public async Task<List<DemandeSuiviDto>> GetDemandesASuivreAsync()
-{
-
-    var statutsASuivre = new[]
-   {
-            STATUT_SOUSCRIPTION.EN_ATTENTE_DOCUMENTS,
-            STATUT_SOUSCRIPTION.DOCUMENTS_RECUS,
-            STATUT_SOUSCRIPTION.TRANSMIS_ELINK,
-      //      STATUT_SOUSCRIPTION.A_CORRIGER,
-            STATUT_SOUSCRIPTION.VALIDE,
-        };
-
-
-
-    var demandes = await _context.t_requete_edition
-        .AsNoTracking()
-        .Where(x =>
-            x.r_requete_id != null &&
-            x.r_requete_id != "" &&
-            (
-                x.r_statut_asaci == null ||
-                x.r_statut_asaci == "" ||
-                statutsASuivre.Contains(x.r_statut_asaci)
-            )
-        )
-        .Select(x => new DemandeSuiviDto
-        {
-            requestId = x.r_requete_id,
-            statutActuel = x.r_statut_asaci
-        })
-        .ToListAsync();
-
-    return demandes;
-}
-
-
-public async Task GetRequeteEditionLigneASuivreAsync()
-{
-
-
-    var rqLines = await _context.t_requete_edition_ligne
-        .AsNoTracking()
-        .Include(x => x.r_requete_edition)
-        .Where(x => x.r_atd_en_attente_synchro == true)
-        .ToListAsync();
-
-
-    foreach (var d in rqLines)
-    {
-
-
-
-        // Insérer dans Oracle ATTESTATION_RISQUE après mise à jour du lien
-        try
-        {
-
-            var insertQuery = @"
+                var insertQuery = @"
                         INSERT INTO ORASSADM.ATTESTATION_RISQUE
                         (
                             CODEINTE, NUMEPOLI, NUMEAVEN, CODERISQ, DATEFFAT, DATECHAT,
@@ -193,34 +82,34 @@ public async Task GetRequeteEditionLigneASuivreAsync()
 
 
 
-            var now = DateTime.Now;
-            var numepoli = !string.IsNullOrEmpty(d.r_requete_edition.r_num_police) ? (object)long.Parse(d.r_requete_edition.r_num_police) : DBNull.Value;
-            var numeaven = !string.IsNullOrEmpty(d.r_requete_edition.r_num_avenant) ? (object)long.Parse(d.r_requete_edition.r_num_avenant) : 0;
-            var codeIntermediare = !string.IsNullOrEmpty(d.r_requete_edition.r_code_intermediaire) ? (object)long.Parse(d.r_requete_edition.r_code_intermediaire) : DBNull.Value; ;
+                var now = DateTime.Now;
+                var numepoli = !string.IsNullOrEmpty(d.r_requete_edition.r_num_police) ? (object)long.Parse(d.r_requete_edition.r_num_police) : DBNull.Value;
+                var numeaven = !string.IsNullOrEmpty(d.r_requete_edition.r_num_avenant) ? (object)long.Parse(d.r_requete_edition.r_num_avenant) : 0;
+                var codeIntermediare = !string.IsNullOrEmpty(d.r_requete_edition.r_code_intermediaire) ? (object)long.Parse(d.r_requete_edition.r_code_intermediaire) : DBNull.Value; ;
 
-            var parameters = new Dictionary<string, object>
+                var parameters = new Dictionary<string, object>
                     {
                           // Gestion de l'impression
                         { "IMPRATTE", "G" },
                         { "ATT_A_IM", "O" },
-                         { "NATUATTE", "V" },
+                        { "NATUATTE", "V" },
                         { "CODTYPDO", "AD" },
-                         { "CODCATDO", "AD"},
+                        { "CODCATDO", "AD"},
 
                         { "CODEBRAN", 40 },
-                          { "STATDEMA", "0" },
+                        { "STATDEMA", "0" },
                         { "CODEOPER", "E" },
-                         { "CODE_EDI", 100 },
-                          { "MATIINFL", "N" },
-                           { "FLGATTPR", "N" },
+                        { "CODE_EDI", 100 },
+                        { "MATIINFL", "N" },
+                        { "FLGATTPR", "N" },
 
                         // Colonnes obligatoires
                         { "CODEINTE",  codeIntermediare},
-                        { "INTATTLO", codeIntermediare},
-                        { "CODINTGE", codeIntermediare },
                         { "NUMEPOLI", numepoli },
                         { "NUMEAVEN", numeaven },
                         { "CODERISQ", d.r_code_risque},
+                        { "CODINTGE",  d.r_code_int_ge },
+                         { "INTATTLO", codeIntermediare},
 
                         // Identification de l'attestation
                      //   { "IDENATTE", d.r_id },
@@ -329,27 +218,184 @@ public async Task GetRequeteEditionLigneASuivreAsync()
 
                     };
 
-            int rowsAffected = 0;
-            //   int rowsAffected = await _oracleService.ExecuteNonQueryAsync(insertQuery, parameters);
+                int rowsAffected = 0;
+                //   int rowsAffected = await _oracleService.ExecuteNonQueryAsync(insertQuery, parameters);
 
 
-            d.r_atd_en_attente_synchro = false;
-            d.r_atd_synchronise = true;
-            _context.t_requete_edition_ligne.Update(d);
+                d.r_atd_en_attente_synchro = false;
+                d.r_atd_synchronise = true;
+                _context.t_requete_edition_ligne.Update(d);
 
-            await _context.SaveChangesAsync();
+                await _context.SaveChangesAsync();
 
-            _logger.LogInformation("Attestation insérée dans Oracle : {LicencePlate}. Lignes affectées: {Count}", d.r_num_attestation, rowsAffected);
+                _logger.LogInformation("Attestation insérée dans Oracle : {LicencePlate}. Lignes affectées: {Count}", d.r_num_attestation, rowsAffected);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de l'insertion de l'attestation dans Oracle pour {LicencePlate}", d.r_num_attestation);
+                // Continuer le traitement même si l'insertion Oracle échoue
+
+            }
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Erreur lors de l'insertion de l'attestation dans Oracle pour {LicencePlate}", d.r_num_attestation);
-            // Continuer le traitement même si l'insertion Oracle échoue
 
-        }
     }
 
+    public async Task<List<string>> GetDemandesARecupererAttestationAsync()
+    {
+        return await _context.t_requete_edition
+            .AsNoTracking()
+            .Where(x =>
+                !string.IsNullOrEmpty(x.r_requete_id) &&
+                x.r_statut_asaci == STATUT_SOUSCRIPTION.CLOTURE.ToString() &&
+                (x.r_etape_attestations == ETAPE_ATTESTATIONS.ETAPE_ATTESTATIONS_A_RECUPERER ||
+                 x.r_etape_attestations == null)
+            )
+            .Select(x => x.r_requete_id!)
+            .ToListAsync();
+    }
+
+
+    public async Task<List<string>> GetDemandesADistribuerAttestationAsync()
+    {
+        return await _context.t_requete_edition
+            .AsNoTracking()
+            .Where(x =>
+                !string.IsNullOrEmpty(x.r_requete_id) &&
+                x.r_statut_asaci == STATUT_SOUSCRIPTION.CLOTURE.ToString() &&
+                (x.r_etape_attestations == ETAPE_ATTESTATIONS.ETAPE_ATTESTATIONS_RECUPEREES)
+            )
+            .Select(x => x.r_requete_id!)
+            .ToListAsync();
+    }
+
+    public async Task<List<DemandeSuiviDto>> GetDemandesASuivreAsync()
+    {
+
+        var statutsASuivre = new[]
+       {
+            STATUT_SOUSCRIPTION.EN_ATTENTE_DOCUMENTS,
+            STATUT_SOUSCRIPTION.DOCUMENTS_RECUS,
+            STATUT_SOUSCRIPTION.TRANSMIS_ELINK,
+      //      STATUT_SOUSCRIPTION.A_CORRIGER,
+            STATUT_SOUSCRIPTION.VALIDE,
+        };
+
+
+
+        var demandes = await _context.t_requete_edition
+            .AsNoTracking()
+            .Where(x =>
+                x.r_requete_id != null &&
+                x.r_requete_id != "" &&
+                (
+                    x.r_statut_asaci == null ||
+                    x.r_statut_asaci == "" ||
+                    statutsASuivre.Contains(x.r_statut_asaci)
+                )
+            )
+            .Select(x => new DemandeSuiviDto
+            {
+                requestId = x.r_requete_id,
+                statutActuel = x.r_statut_asaci
+            })
+            .ToListAsync();
+
+        return demandes;
+    }
+
+
+   
+    public async Task MettreAJourStatutRequeteAsync(string requestId, string statut, string reponseJson)
+    {
+        var demande = await _context.t_requete_edition.FirstOrDefaultAsync(x => x.r_requete_id == requestId);
+
+        if (demande == null)
+        {
+            _logger.LogWarning("Demande introuvable : {RequestId}", requestId);
+            return;
+        }
+
+
+        var jsonStatut = JsonConvert.DeserializeObject<StatutDemandeResponseDto>(reponseJson);
+
+        if (jsonStatut.next_action?.tone == "bad" || statut == "401")
+        {
+            statut = STATUT_SOUSCRIPTION.A_CORRIGER.ToString();
+        }
+
+        if (statut == "401")
+        {
+            statut = STATUT_SOUSCRIPTION.ERREUR_TRANSMISSION.ToString();
+        }
+
+
+        demande.r_statut_asaci = statut;
+        demande.r_response_statut_json = reponseJson;
+        _context.t_requete_edition.Update(demande);
+
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task MettreAJourEtapeAttestation(string requestId, ETAPE_ATTESTATIONS etapeAttestation, string listeAttestationsJson)
+    {
+        var demande = await _context.t_requete_edition.FirstOrDefaultAsync(x => x.r_requete_id == requestId && (x.r_etape_attestations != etapeAttestation));
+
+        if (demande == null)
+        {
+            _logger.LogWarning("Demande introuvable : {RequestId}", requestId);
+            return;
+        }
+
+        demande.r_etape_attestations = etapeAttestation;
+        if (etapeAttestation == ETAPE_ATTESTATIONS.ETAPE_ATTESTATIONS_RECUPEREES)
+        {
+            demande.r_response_attestations_json = listeAttestationsJson;
+        }
+
+        _context.t_requete_edition.Update(demande);
+
+        await _context.SaveChangesAsync();
+    }
+
+    
+    public async Task EnregistrerAttestationsAsync(string requestId)
+    {
+        var demande = await _context.t_requete_edition.FirstOrDefaultAsync(x => x.r_requete_id == requestId);
+
+        if (demande == null)
+        {
+            _logger.LogWarning("Demande introuvable pour les attestations : {RequestId}", requestId);
+            return;
+        }
+
+
+        List<CertificateInfo> certificates = JsonConvert.DeserializeObject<List<CertificateInfo>>(demande.r_response_attestations_json ?? "[]") ?? new List<CertificateInfo>();
+
+        foreach (var certificate in certificates)
+        {
+            var d = await _context.t_requete_edition_ligne
+         .FirstOrDefaultAsync(r => r.r_id_requete_edition_fk == demande.r_id && r.r_numero_immatriculation == certificate.licence_plate);
+
+            if (!(d == null))
+            {
+                d.r_lien_attestation = certificate.download_link;
+                d.r_num_attestation = certificate.reference;
+                d.r_atd_en_attente_synchro = true;
+                d.r_atd_synchronise = false;
+                _context.t_requete_edition_ligne.Update(d);
+            }
+            ;
+
+            _logger.LogInformation("Attestation insérée dans requete_edition_ligne : {LicencePlate}. Lignes affectées: {Count}", certificate.licence_plate);
+        }
+
+        await _context.SaveChangesAsync();
+
+        _logger.LogInformation("Attestations enregistrées pour {RequestId}", requestId);
+    }
+
+ 
 }
 
 
-}
+
