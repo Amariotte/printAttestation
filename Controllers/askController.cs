@@ -5498,6 +5498,56 @@ WHERE
             }
         }
 
+        [Authorize]
+        [RequireAnyScope(Scopes.administrateur)]
+        [HttpGet("requetes-edition")]
+        public async Task<IActionResult> ListRequeteEdition([FromQuery] int page = 1, [FromQuery] int limit = 20, [FromQuery] string? codeIntermediaire = null, [FromQuery] string? numPolice = null)
+        {
+            const string descRoute = "Lister les requêtes d'édition";
+
+            try
+            {
+                var userConnecte = GetInfoUser();
+                if (userConnecte == null)
+                    return Unauthorized(GeneraleRetour.BuildUnauthorized(detail: "Utilisateur non authentifié", instance: HttpContext.Request.Path));
+
+                var pagination = new PaginationParams(page, limit);
+
+                var baseQuery = _dbContext.t_requete_edition.AsQueryable();
+
+               
+                // Filtre par code intermédiaire si fourni
+                if (!string.IsNullOrWhiteSpace(codeIntermediaire))
+                {
+                    baseQuery = baseQuery.Where(x => x.r_code_intermediaire == codeIntermediaire.Trim());
+                }
+
+                // Filtre par numéro de police si fourni
+                if (!string.IsNullOrWhiteSpace(numPolice))
+                {
+                    baseQuery = baseQuery.Where(x => x.r_num_police == numPolice.Trim());
+                }
+
+                var total = await baseQuery.CountAsync();
+
+                var requetesDto = await baseQuery
+                    .OrderByDescending(x => x.r_created_at)
+                    .Skip((pagination.page - 1) * pagination.limit)
+                    .Take(pagination.limit)
+                    .ProjectTo<RequeteEditionResponseDto>(_mapper.ConfigurationProvider)
+                    .ToListAsync();
+
+                await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_LISTE_POLICE, userId: userConnecte.r_id, userEmail: userConnecte.r_email, description: $"Consulter la liste des requêtes d'édition (page {page}, limit {limit})");
+
+                return Ok(PaginatedResponse<RequeteEditionResponseDto>.Create(requetesDto, total, pagination.page, pagination.limit));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, descRoute);
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500( instance: HttpContext.Request.Path, detail: ex.Message));
+            }
+        }
+
         [NonAction]
         private async Task<bool> HasAccessToJob(t_job jobRec, t_user user)
         {
