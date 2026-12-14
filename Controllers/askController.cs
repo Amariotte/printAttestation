@@ -2,6 +2,7 @@
 using System.Net;
 using AutoMapper;
 using AutoMapper.QueryableExtensions;
+using DocumentFormat.OpenXml.Spreadsheet;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -2194,7 +2195,6 @@ ON q.CODEASSU = a.CODEASSU
                 // ==========================================
                 // 1. RECHERCHE DES INFORMATIONS DE QUITTANCE
                 // ==========================================
-
                 string sql = @"
             SELECT
                 q.NUMEQUIT,
@@ -2251,7 +2251,7 @@ ON q.CODEASSU = a.CODEASSU
 
                 if (row.ContainsKey("NUMEQUIT") &&
                     int.TryParse(row["NUMEQUIT"]?.ToString(), out int numEquit) &&
-                    numEquit > 0)
+                    numEquit < 0)
                 {
                     return Conflict(GeneraleRetour.BuildConflict(
                         detail: "La police n'est pas encore validée, veuillez la valider dans l'outil métier.",
@@ -2376,7 +2376,7 @@ ON q.CODEASSU = a.CODEASSU
                 ON q.CODEASSU = a.CODEASSU
             LEFT JOIN INTERMEDIAIRE i
                 ON q.CODEINTE = i.CODEINTE
-            WHERE q.NUMEPOLI = :numPolice AND q.CODEINTE = :codeIntermediaire AND NVL(q.NUMEAVEN, 0) = NVL(:numAvenant, 0)";
+            WHERE q.NUMEPOLI = :numPolice AND q.CODTYPQU = 'C' AND q.CODEINTE = :codeIntermediaire AND NVL(q.NUMEAVEN, 0) = NVL(:numAvenant, 0)";
 
                 var parameters = new Dictionary<string, object>
         {
@@ -2405,16 +2405,22 @@ ON q.CODEASSU = a.CODEASSU
 
                 if (rows == null || !rows.Any())
                 {
-                    return NotFound(new
-                    {
-                        message = "Aucune quittance trouvée."
-                    });
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "La police est introuvable dans le système métier", instance: HttpContext.Request.Path));
                 }
 
                 var row = rows.First();
 
 
-
+           
+                if (row.ContainsKey("NUMEQUIT") &&
+                    int.TryParse(row["NUMEQUIT"]?.ToString(), out int numEquit) &&
+                    numEquit < 0)
+                {
+                    return Conflict(GeneraleRetour.BuildConflict(
+                        detail: "La police n'est pas encore validée, veuillez la valider dans l'outil métier.",
+                        instance: HttpContext.Request.Path
+                    ));
+                }
 
                 var result = new PoliceResponseDto
                 {
@@ -3048,7 +3054,6 @@ WHERE vr.CODEINTE = :codeInte
         }
 
 
-
         [Authorize]
         [HttpPost("souscriptions")]
         public async Task<IActionResult> FaireUneSouscription([FromBody] souscriptionDto body)
@@ -3124,7 +3129,7 @@ WHERE vr.CODEINTE = :codeInte
 
                 if (rowQuittance.ContainsKey("NUMEQUIT") &&
                     int.TryParse(rowQuittance["NUMEQUIT"]?.ToString(), out int numEquit) &&
-                    numEquit > 0)
+                    numEquit < 0)
                 {
                     return Conflict(GeneraleRetour.BuildConflict(
                         detail: "La police n'est pas encore validée, veuillez la valider dans l'outil métier.",
@@ -3722,18 +3727,20 @@ WHERE
 
                 var caracteres = _param_app_settings.immatriculation.charactersToReplace ?? [];
 
+
+
+
                 // Mapper les résultats (pagination déjà effectuée dans la requête SQL)
                 var results = rows.Select(row => new DemandeEditionRequest
                 {
 
                     numero_police = row.ContainsKey("numero_police") ? row["numero_police"]?.ToString() : null,
-                    rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
                     code_nature_attestation = row.ContainsKey("code_nature_attestation") ? row["code_nature_attestation"]?.ToString() : null,
                     garantie = row.ContainsKey("garantie") ? row["garantie"]?.ToString() : null,
                     categorie_socio_professionnelle = row.ContainsKey("categorie_socio_professionnelle") ? row["categorie_socio_professionnelle"]?.ToString() : null,
                     nombre_annees_sans_sinistre = row.ContainsKey("nombre_annees_sans_sinistre") ? row["nombre_annees_sans_sinistre"]?.ToString() : null,
-                   // charge_utile = row.ContainsKey("charge_utile") ? row["charge_utile"]?.ToString() : "NA",
-                    charge_utile =  "150",
+                    charge_utile = row.ContainsKey("charge_utile") ? row["charge_utile"]?.ToString() : "NA",
+                 //   charge_utile =  "150",
 
                     type_point_vente_compagnie = row.ContainsKey("type_point_vente_compagnie") ? row["type_point_vente_compagnie"]?.ToString() : null,
                     code_point_vente_compagnie = row.ContainsKey("code_point_vente_compagnie") ? row["code_point_vente_compagnie"]?.ToString() : null,
@@ -3802,10 +3809,21 @@ WHERE
                     montant_taxes = row.ContainsKey("montant_taxes") ? row["montant_taxes"]?.ToString() : "NA",
                     montant_carte_brune = row.ContainsKey("montant_carte_brune") ? row["montant_carte_brune"]?.ToString() : "NA",
                     fga = row.ContainsKey("fga") ? row["fga"]?.ToString() : "NA",
-                    prime_rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : "NA",
+                    //  rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
+
+                 //   var isDevelopment = _env.IsDevelopment();
+
+                rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
+                 prime_rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : "NA",
+
+                    //  rc = row.ContainsKey("rc") && row["rc"] != null ? (Convert.ToInt32(row["rc"]) + 1000).ToString(): "NA",
+                    //  prime_rc = row.ContainsKey("rc") && row["rc"] != null ? (Convert.ToInt32(row["rc"]) + 1000).ToString(): "NA",
+                  //      rc = "63052",
+                 //     prime_rc = "63052",
+
                     montant_prime_ttc = row.ContainsKey("montant_prime_ttc") ? Convert.ToInt32(row["montant_prime_ttc"] ?? 0) : 0,
-                 //   poids_total_autorise_en_charge = row.ContainsKey("charge_utile") ? (Convert.ToInt32(row["charge_utile"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["charge_utile"])) : 1
-                    poids_total_autorise_en_charge = 150
+                    poids_total_autorise_en_charge = row.ContainsKey("charge_utile") ? (Convert.ToInt32(row["charge_utile"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["charge_utile"])) : 1
+                    //poids_total_autorise_en_charge = 150
 
                 }).ToList();
 
@@ -5032,8 +5050,6 @@ WHERE
                 return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path));
             }
         }
-
-
 
 
         [Authorize]
