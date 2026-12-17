@@ -9,16 +9,22 @@ public class GetStatutBackgroundService : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<GetStatutBackgroundService> _logger;
-    private readonly TimeSpan _intervalle = TimeSpan.FromSeconds(30);
+    private readonly IConfiguration _configuration;
+    private TimeSpan _intervalle;
 
-    public GetStatutBackgroundService( IServiceScopeFactory scopeFactory, ILogger<GetStatutBackgroundService> logger)
+    public GetStatutBackgroundService(IServiceScopeFactory scopeFactory, ILogger<GetStatutBackgroundService> logger, IConfiguration configuration)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _configuration = configuration;
     }
 
-    protected override async Task ExecuteAsync( CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Récupérer l'intervalle depuis la configuration
+        var intervalSeconds = _configuration.GetValue("AppSettings:BackgroundServices:GetStatutIntervalSeconds", 60);
+        _intervalle = TimeSpan.FromSeconds(intervalSeconds);
+
         _logger.LogInformation("Service de suivi des statuts ASACI démarré.");
 
         while (!stoppingToken.IsCancellationRequested)
@@ -29,7 +35,7 @@ public class GetStatutBackgroundService : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogError(  ex, "Erreur pendant le suivi des statuts ASACI.");
+                _logger.LogError(ex, "Erreur pendant le suivi des statuts ASACI.");
             }
 
             try
@@ -42,7 +48,7 @@ public class GetStatutBackgroundService : BackgroundService
             }
         }
 
-        _logger.LogInformation( "Service de suivi des statuts ASACI arrêté.");
+        _logger.LogInformation("Service de suivi des statuts ASACI arrêté.");
     }
 
     private async Task TraiterDemandesAsync(CancellationToken cancellationToken)

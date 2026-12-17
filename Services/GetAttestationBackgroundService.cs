@@ -1,7 +1,9 @@
 namespace print_attestation.Services
 {
+    using System.Configuration;
     using Dtos.AsaciDto.Response;
     using Interface;
+    using Microsoft.Extensions.Configuration;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Hosting;
     using Microsoft.Extensions.Logging;
@@ -11,18 +13,22 @@ namespace print_attestation.Services
     {
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<GetAttestationBackgroundService> _logger;
+        private readonly IConfiguration _configuration;
+        private TimeSpan _intervalle;
 
-        // Fréquence de vérification
-        private readonly TimeSpan _intervalle = TimeSpan.FromSeconds(30);
-
-        public GetAttestationBackgroundService(IServiceScopeFactory scopeFactory, ILogger<GetAttestationBackgroundService> logger)
+        public GetAttestationBackgroundService(IServiceScopeFactory scopeFactory, ILogger<GetAttestationBackgroundService> logger, IConfiguration configuration)
         {
             _scopeFactory = scopeFactory;
             _logger = logger;
+            _configuration = configuration;
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
+            // Récupérer l'intervalle depuis la configuration
+            var intervalSeconds = _configuration.GetValue("AppSettings:BackgroundServices:GetAttestationIntervalSeconds", 30);
+            _intervalle = TimeSpan.FromSeconds(intervalSeconds);
+
             _logger.LogInformation("Service automatique de suivi des souscriptions démarré.");
 
             while (!stoppingToken.IsCancellationRequested)

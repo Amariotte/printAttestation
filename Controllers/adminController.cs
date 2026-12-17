@@ -89,6 +89,24 @@ namespace print_attestation.Controllers
             if (user > 0)
                 usersQuery = usersQuery.Where(u => u.r_id == user);
 
+
+            if (!User.HasScope(Scopes.administrateur))
+            {
+                if (User.HasScope(Scopes.responsable_reseau))
+                {
+                    usersQuery = usersQuery.Where(u => (u.r_type != TYPE_UTILISATEUR.ADMINISTRATEUR) || u.r_id == userInfo.r_id);
+                }
+                else if (User.HasScope(Scopes.bureau_direct) || User.HasScope(Scopes.responsable_intermediaire))
+                {
+                    usersQuery = usersQuery.Where(u => (u.r_site_id_fk == userInfo.r_site_id_fk) || u.r_id == userInfo.r_id);
+                }
+                else
+                {
+                    usersQuery = usersQuery.Where(u => u.r_id == userInfo.r_id);
+                }
+            }
+
+
             var scopedUserIds = usersQuery.Select(u => u.r_id);
 
             var jobsQuery = _dbContext.t_job.Where(j => scopedUserIds.Contains(j.r_user_id_fk));
