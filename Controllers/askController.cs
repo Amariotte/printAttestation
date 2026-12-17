@@ -3842,11 +3842,15 @@ WHERE
 
 
 
+
+
                     montant_prime_ttc = row.ContainsKey("montant_prime_ttc") ? Convert.ToInt32(row["montant_prime_ttc"] ?? 0) : 0,
                     poids_total_autorise_en_charge = row.ContainsKey("charge_utile") ? (Convert.ToInt32(row["charge_utile"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["charge_utile"])) : 1
                     //poids_total_autorise_en_charge = 150
 
                 }).ToList();
+
+               
 
                 bodySoucription.liste_demande = results;
 
