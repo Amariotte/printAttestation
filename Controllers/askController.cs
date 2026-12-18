@@ -1,7 +1,9 @@
 ﻿using System.Data;
+using System.Globalization;
 using System.Net;
 using AutoMapper;
 using AutoMapper.QueryableExtensions;
+using ClosedXML.Excel;
 using DocumentFormat.OpenXml.Spreadsheet;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
@@ -3155,10 +3157,48 @@ WHERE vr.CODEINTE = :codeInte
                 }
 
 
-
                 string codeIntermediaire = rowQuittance["CODEINTE"]?.ToString();
                 string numPolice = rowQuittance["NUMEPOLI"]?.ToString();
                 string numAvenant = rowQuittance["NUMEAVEN"]?.ToString();
+
+
+
+
+                // RECHERCHE DE LA POLICE CORRESPONDANTE POUR RECUPERER LE BONUS ET LE MALUS
+
+                string sqlPolice = @"SELECT p.BONUMALU FROM POLICE p WHERE p.CODEINTE = :codeIntermediaire AND p.NUMEPOLI = :numPolice AND p.AVENMODI = :numAvenant";
+
+                var parametrePolice= new Dictionary<string, object>
+                {
+                    { ":codeIntermediaire", codeIntermediaire },
+                    { ":numPolice", numPolice },
+                    { ":numAvenant", numAvenant }
+                };
+
+             
+                var rowsPolice = await _oracleService.ExecuteQueryAsync(sqlPolice, parametrePolice);
+
+                decimal bonusMalusValue = 0; // Valeur par défaut si la police n'est pas trouvée
+
+                if (rowsPolice != null && rowsPolice.Any())
+                {
+                    var rowPolice = rowsPolice.First();
+                    var bonusMalus = rowPolice.ContainsKey("BONUMALU") ? rowPolice["BONUMALU"]?.ToString() : "1";
+
+
+
+                     bonusMalusValue = 100 * (1 - decimal.Parse(
+                        bonusMalus,
+                        CultureInfo.GetCultureInfo("fr-FR")
+                    ));
+
+                }
+
+          
+          
+
+
+
 
 
                 DateTime? dateEffetQuittance =
@@ -3685,7 +3725,7 @@ NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
                 WHERE q.NUMEQUIT = :numQuittance
             )
             ELSE (
-                SELECT TO_CHAR(NVL(MAX(v.PRIMTOTA), 0))
+                SELECT TO_CHAR(NVL(SUM(v.PRIMTOTA), 0))
                 FROM V_CH_AFFAIRE_GARANTIE v
                 WHERE v.NUMEQUIT = :numQuittance
                   AND v.CODERISQ = vr.CODERISQ
@@ -3738,6 +3778,7 @@ WHERE
                     code_compagnie = _paramAsaciData.codeCompagnie,
                     code_intermediaire = intermediaire.r_code_eAtci,
                     code_demandeur = userEdition.r_code_eAtci,
+                    taux_bns = bonusMalusValue
                     // code_demandeur = "01M93H5REK7Y48TRHDGH57ZCV7",
                 };
 
@@ -3833,12 +3874,11 @@ WHERE
                  //   rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
                  //   prime_rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : "NA",
 
-               //     rc = "77086",
-              //      prime_rc = "77086",
-
+               //     rc = "12906",
+                //   prime_rc = "12906",
 
                   rc = row.ContainsKey("rc") && row["rc"] != null ? (Convert.ToInt32(row["rc"]) + ( 1000) ).ToString() : "NA",
-                  prime_rc = row.ContainsKey("rc") && row["rc"] != null ? (Convert.ToInt32(row["rc"]) + ( 1000) ).ToString() : "NA",
+                 prime_rc = row.ContainsKey("rc") && row["rc"] != null ? (Convert.ToInt32(row["rc"]) + ( 1000) ).ToString() : "NA",
 
 
 
@@ -4594,6 +4634,265 @@ WHERE
             }
         }
 
+        [Authorize]
+        [HttpPost("flotte/file")]
+        public async Task<IActionResult> CreateVehiculeModeleTemplate([FromBody] searchPoliceDto body)
+        {
+            try
+            {
+
+
+
+
+
+                string reqSql = @"
+SELECT 
+
+     vr.NUMEIMMA AS ""numero_immatriculation"",
+     vr.NUMECHAS AS ""numero_chassis"",
+       vr.MARQVEHI AS ""marque_vehicule"",
+        vr.TYPEVEHI AS ""model_vehicule"",
+   NVL((
+        SELECT MAX(md.CODEDEST) FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100 AND md.NOM_TABL = 'TYPE_VEHICULE'
+          AND md.CODESOUR = vr.CODGENAU
+    ), '') AS ""type_vehicule"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'GENRE_AUTO'
+          AND md.CODESOUR = vr.CODGENAU
+    ), '') AS ""genre_vehicule"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'CATEGORIE'
+          AND md.CODESOUR = vr.CATERISQ
+    ), '') AS ""categorie_vehicule"",
+    
+     NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'SOURCE_ENERGIE'
+          AND md.CODESOUR = vr.TYPEMOTE
+    ), '') AS ""source_energie"",
+
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'USAGE_AUTO'
+          AND md.CODESOUR = vr.CODUSAAU
+    ), '') AS ""usage_vehicule"",
+
+   
+  vr.NOMBPLAC AS ""nombre_place"",
+  vr.NUMEMOTE AS ""numero_moteur"",
+NVL(vr.POIDVEHI, 0) AS ""charge_utile"",
+
+  
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'ZONE_TRANSPORT'
+          AND md.CODESOUR = vr.CODZONTR
+    ), 'NA') AS ""zone_circulation"",
+
+    TO_CHAR(vr.DATE_MEC, 'YYYY-MM-DD') AS ""date_prem_mise_circ"",
+
+    TO_CHAR(ROUND(NVL(vr.CAPRIS01, 0))) AS ""valeur_neuve"",
+
+    TO_CHAR(ROUND(NVL(vr.CAPRIS02, 0))) AS ""valeur_venale"",
+
+ NVL(vr.CYLIVEHI, 0) AS ""cylindree"",
+    NVL(vr.PUISVEHI, 0) AS ""puissance_fiscale"",
+
+  vr.CAPRIS01  as VALEVENA,
+  vr.CAPRIS01  as VALENEUF,
+  vr.CODZONTR,
+ vr.CODTYPPE  ,
+  vr.DATEENTR ,
+  vr.DATE_MEC ,
+
+  vr.CODEZONE 
+
+
+FROM RISQUE vr
+ where  vr.NUMEPOLI = :numPolice
+AND  NVL(vr.AVENMODI, 0) = NVL(:numAvenant, 0)
+AND  vr.CODEINTE = :codeIntermediaire
+";
+
+                var parameters = new Dictionary<string, object>
+                {
+                    { ":numPolice", body.numPolice.Trim() },
+                    { ":numAvenant", body.numAvenant.Trim() },
+                    { ":codeIntermediaire", body.codeIntermediaire.Trim() }
+                };
+
+
+                // =====================================================
+                // 5. EXECUTION DE LA REQUETE ORACLE
+                // =====================================================
+
+                var rows = await _oracleService.ExecuteQueryAsync(reqSql, parameters );
+
+
+                if (rows == null || !rows.Any())
+                {
+                    return NotFound(
+                        GeneraleRetour.BuildNotFound(
+                            detail: "Aucune police active ou aucun risque trouvé",
+                            instance: HttpContext.Request.Path
+                        )
+                    );
+                }
+
+
+                // Créer un fichier Excel avec les en-têtes de colonnes du modèle
+                using (var workbook = new ClosedXML.Excel.XLWorkbook())
+                {
+                    var worksheet = workbook.Worksheets.Add("Modèle Véhicule");
+
+                    // Ajouter les en-têtes
+                    var headers = new[]
+                    {
+                        "Numéro d'immatriculation",
+                        "Numéro de châssis",
+                        "Marque",
+                        "Modèle",
+                        "Type de véhicule",
+                        "Genre du véhicule",
+                        "Catégorie du véhicule",
+                        "Énergie",
+                        "Usage",
+                        "Ville de circulation",
+                        "Puissance fiscale (CV)",
+                        "Cylindrée (cm3)",
+                        "Nombre de places",
+                        "Poids à vide (tonnes)",
+                        "Charge utile (tonnes)",
+                        "PTAC (tonnes)",
+                        "Date de première mise en circulation",
+                        "Année de fabrication",
+                        "Valeur à neuf",
+                        "Valeur vénale",
+                        "Équipé GPS",
+                        "Avec remorque",
+                        "Tracteur routier",
+                        "Kilométrage",
+                        "Nombre de cartes",
+                        "Double commande",
+                        "Tandem"
+                    };
+
+
+                    // Écrire les en-têtes dans la première ligne
+                    for (int col = 1; col <= headers.Length; col++)
+                    {
+                        var cell = worksheet.Cell(1, col);
+                      
+                        cell.Value = headers[col - 1];
+                        cell.Style.Font.Bold = true;
+                        cell.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.LightGray;
+                    }
+
+
+                    int excelRow = 2;
+
+                    foreach (var row in rows)
+                    {
+                        worksheet.Cell(excelRow, 1).Value = row["numero_immatriculation"]?.ToString();
+                        worksheet.Cell(excelRow, 2).Value = row["numero_chassis"]?.ToString();
+                        worksheet.Cell(excelRow, 3).Value = row["marque_vehicule"]?.ToString();
+                        worksheet.Cell(excelRow, 4).Value = row["model_vehicule"]?.ToString();
+                        worksheet.Cell(excelRow, 5).Value = row["type_vehicule"]?.ToString();
+                        worksheet.Cell(excelRow, 6).Value = row["genre_vehicule"]?.ToString();
+                        worksheet.Cell(excelRow, 7).Value = row["categorie_vehicule"]?.ToString();
+
+                        worksheet.Cell(excelRow, 8).Value = row["source_energie"]?.ToString();
+                        worksheet.Cell(excelRow, 9).Value = row["usage_vehicule"]?.ToString();
+                        worksheet.Cell(excelRow, 10).Value = row["zone_circulation"]?.ToString();
+
+
+                        worksheet.Cell(excelRow, 11).Value = row["puissance_fiscale"]?.ToString() ?? "0";
+                        worksheet.Cell(excelRow, 12).Value = row["cylindree"]?.ToString() ?? "0";
+                        worksheet.Cell(excelRow, 13).Value = row["nombre_place"]?.ToString() ?? "0";
+
+
+                        worksheet.Cell(excelRow, 14).Value = 0; // Poids à vide
+                        worksheet.Cell(excelRow, 15).Value = row["charge_utile"]?.ToString() ?? "0";
+                        worksheet.Cell(excelRow, 16).Value = row["charge_utile"]?.ToString() ?? "0"; // PTAC
+
+                        worksheet.Cell(excelRow, 17).Value = row["date_prem_mise_circ"]?.ToString();
+                        worksheet.Cell(excelRow, 18).Value = ""; // Année fabrication
+
+                        worksheet.Cell(excelRow, 19).Value = row["valeur_neuve"]?.ToString() ?? "0";
+                        worksheet.Cell(excelRow, 20).Value = row["valeur_venale"]?.ToString() ?? "0";
+
+                        // Informations complémentaires
+                        worksheet.Cell(excelRow, 21).Value = "";  // EquipeGPS
+                        worksheet.Cell(excelRow, 22).Value = ""; // AvecRemorque
+                        worksheet.Cell(excelRow, 23).Value = ""; // TracteurRoutier
+                        worksheet.Cell(excelRow, 24).Value = ""; // Kilometrage
+                        worksheet.Cell(excelRow, 25).Value = ""; // NombreCartes
+                        worksheet.Cell(excelRow, 26).Value = ""; // DoubleCommande
+                        worksheet.Cell(excelRow, 27).Value = ""; // Tandem
+
+
+                        excelRow++;
+                    }
+
+
+                    // Ajuster la largeur des colonnes
+                    worksheet.Columns().AdjustToContents();
+
+                    // Sauvegarder le fichier
+                    var fileName = $"Modele_Vehicule_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx";
+                    var uploadPath = Path.Combine(GetWebRoot(), "uploads", "modeles-vehicules");
+
+                    // Créer le dossier s'il n'existe pas
+                    if (!Directory.Exists(uploadPath))
+                    {
+                        Directory.CreateDirectory(uploadPath);
+                    }
+
+                    var filePath = Path.Combine(uploadPath, fileName);
+
+                    // Sauvegarder le fichier
+                    workbook.SaveAs(filePath);
+
+                    // Générer l'URL de téléchargement
+                    var scheme = HttpContext.Request.Scheme;
+                    var host = HttpContext.Request.Host;
+                    var downloadUrl = $"{scheme}://{host}/api/ask/vehicule-modele/download-file/{fileName}";
+
+                    _logger.LogInformation($"Modèle de véhicule créé : {fileName} - Lien : {downloadUrl}");
+
+                    return Ok(new FileDownloadLinkDto
+                    {
+                        Success = true,
+                        FileName = fileName,
+                        DownloadUrl = downloadUrl,
+                        Message = $"Fichier modèle généré avec succès ({rows.Count} véhicule(s))",
+                        CreatedAt = DateTime.Now
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la création du modèle de véhicule");
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path, detail: ex.Message));
+            }
+        }
+
         [NonAction]
         private async Task<bool> HasAccessToJob(t_job jobRec, t_user user)
         {
@@ -4657,6 +4956,159 @@ WHERE
             }
 
             return resultat;
+        }
+
+        [Authorize]
+        [HttpGet("vehicule-modele/download-template")]
+        public IActionResult TelechargerModeleVehicule()
+        {
+            try
+            {
+                // Créer un fichier Excel avec les en-têtes de colonnes du modèle
+                using (var workbook = new XLWorkbook())
+                {
+                    var worksheet = workbook.Worksheets.Add("Modèle Véhicule");
+
+                    // Ajouter les en-têtes
+                    var headers = new[]
+                    {
+                        "Numéro d'immatriculation",
+                        "Numéro de châssis",
+                        "Marque",
+                        "Modèle",
+                        "Type de véhicule",
+                        "Genre du véhicule",
+                        "Catégorie du véhicule",
+                        "Énergie",
+                        "Usage",
+                        "Ville de circulation",
+                        "Puissance fiscale (CV)",
+                        "Cylindrée (cm3)",
+                        "Nombre de places",
+                        "Poids à vide (tonnes)",
+                        "Charge utile (tonnes)",
+                        "PTAC (tonnes)",
+                        "Date de première mise en circulation",
+                        "Année de fabrication",
+                        "Valeur à neuf",
+                        "Valeur vénale",
+                        "Équipé GPS",
+                        "Avec remorque",
+                        "Tracteur routier",
+                        "Kilométrage",
+                        "Nombre de cartes",
+                        "Double commande",
+                        "Tandem"
+                    };
+
+                    // Écrire les en-têtes dans la première ligne
+                    for (int col = 1; col <= headers.Length; col++)
+                    {
+                        var cell = worksheet.Cell(1, col);
+                        cell.Value = headers[col - 1];
+                        cell.Style.Font.Bold = true;
+                        cell.Style.Fill.BackgroundColor = XLColor.LightGray;
+                    }
+
+                    // Ajouter quelques lignes vides pour l'exemple
+                    for (int row = 2; row <= 11; row++)
+                    {
+                        for (int col = 1; col <= headers.Length; col++)
+                        {
+                            worksheet.Cell(row, col).Value = "";
+                        }
+                    }
+
+                    // Ajuster la largeur des colonnes
+                    worksheet.Columns().AdjustToContents();
+
+                    // Sauvegarder le fichier
+                    var fileName = $"Modele_Vehicule_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx";
+                    var uploadPath = Path.Combine(GetWebRoot(), "uploads", "modeles-vehicules");
+
+                    // Créer le dossier s'il n'existe pas
+                    if (!Directory.Exists(uploadPath))
+                    {
+                        Directory.CreateDirectory(uploadPath);
+                    }
+
+                    var filePath = Path.Combine(uploadPath, fileName);
+
+                    // Sauvegarder le fichier
+                    workbook.SaveAs(filePath);
+
+                    // Générer l'URL de téléchargement
+                    var scheme = HttpContext.Request.Scheme;
+                    var host = HttpContext.Request.Host;
+                    var downloadUrl = $"{scheme}://{host}/api/ask/vehicule-modele/download-file/{fileName}";
+
+                    _logger.LogInformation($"Modèle de véhicule créé : {fileName} - Lien : {downloadUrl}");
+
+                    return Ok(new FileDownloadLinkDto
+                    {
+                        Success = true,
+                        FileName = fileName,
+                        DownloadUrl = downloadUrl,
+                        Message = "Fichier modèle généré avec succès",
+                        CreatedAt = DateTime.Now
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la création du modèle de véhicule");
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(
+                    instance: HttpContext.Request.Path, 
+                    detail: $"Erreur lors de la création du fichier : {ex.Message}"));
+            }
+        }
+
+        [HttpGet("vehicule-modele/download-file/{fileName}")]
+        public IActionResult TelechargerFichierModeleVehicule(string fileName)
+        {
+            try
+            {
+                // Valider le nom de fichier pour éviter les accès non autorisés
+                if (string.IsNullOrWhiteSpace(fileName) || fileName.Contains("..") || fileName.Contains("/") || fileName.Contains("\\"))
+                {
+                    return BadRequest(GeneraleRetour.BuildBadRequest(
+                        detail: "Nom de fichier invalide",
+                        instance: HttpContext.Request.Path));
+                }
+
+                var uploadPath = Path.Combine(GetWebRoot(), "uploads", "modeles-vehicules");
+                var filePath = Path.Combine(uploadPath, fileName);
+
+                // Vérifier que le fichier est bien dans le répertoire autorisé
+                var fullPath = Path.GetFullPath(filePath);
+                var fullUploadPath = Path.GetFullPath(uploadPath);
+
+                if (!fullPath.StartsWith(fullUploadPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Forbid();
+                }
+
+                if (!System.IO.File.Exists(filePath))
+                {
+                    return NotFound(GeneraleRetour.BuildBadRequest(
+                        detail: "Fichier non trouvé",
+                        instance: HttpContext.Request.Path));
+                }
+
+                _logger.LogInformation($"Téléchargement du fichier : {fileName}");
+
+                var stream = System.IO.File.OpenRead(filePath);
+                return File(stream, 
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 
+                    fileName);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, $"Erreur lors du téléchargement du fichier : {fileName}");
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(
+                    instance: HttpContext.Request.Path, 
+                    detail: $"Erreur lors du téléchargement : {ex.Message}"));
+            }
         }
     }
 

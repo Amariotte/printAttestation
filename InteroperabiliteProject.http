@@ -4,3 +4,33 @@ GET {{InteroperabiliteProject_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+## 1️⃣ Générer un modèle de véhicule depuis une police Oracle
+## Récupère les données des véhicules depuis la base de donnéesOracle
+## et retourne un lien de téléchargement JSON
+POST {{InteroperabiliteProject_HostAddress}}/api/ask/flotte/file
+Authorization: Bearer YOUR_TOKEN_HERE
+Content-Type: application/json
+
+{
+  "numPolice": "123456789",
+  "numAvenant": "0",
+  "codeIntermediaire": "INT001"
+}
+
+###
+
+## 2️⃣ Télécharger le fichier en utilisant le lien fourni
+## Remplacer {fileName} par le nom du fichier retourné par l'endpoint précédent
+GET {{InteroperabiliteProject_HostAddress}}/api/ask/vehicule-modele/download-file/Modele_Vehicule_20250115_143025.xlsx
+Authorization: Bearer YOUR_TOKEN_HERE
+Accept: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+
+###
+
+## Générer un modèle de véhicule vierge (sans données)
+GET {{InteroperabiliteProject_HostAddress}}/api/ask/vehicule-modele/download-template
+Authorization: Bearer YOUR_TOKEN_HERE
+Accept: application/json
+
+###
