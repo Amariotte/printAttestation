@@ -133,6 +133,7 @@ namespace print_attestation.Services
                     return;
                 }
 
+
                 // Enregistrement de la réponse complète
                 await repository.MettreAJourEtapeAttestation(requestId, ETAPE_ATTESTATIONS.ETAPE_ATTESTATIONS_RECUPEREES, retourAttestations.data);
 

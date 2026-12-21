@@ -87,12 +87,11 @@ namespace print_attestation.Services
 
                 try
                 {
-                    // Mettre à jour l'étape d'attestation pour cette demande
-                    // Les données sont stockées en JSON lors de la récupération
-                    await repository.MettreAJourEtapeAttestation(
-                        requestId,
-                        ETAPE_ATTESTATIONS.ETAPE_ATTESTATIONS_DISTRIBUES,
-                        string.Empty); // Les données d'attestations sont déjà enregistrées
+
+
+                    await repository.DistribuerLesAttestationsAsync(requestId);
+
+               
 
                     _logger.LogDebug("Attestations distribuées pour la demande : {RequestId}", requestId);
                 }

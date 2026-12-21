@@ -1037,7 +1037,7 @@ namespace print_attestation.Controllers
                         string LibType = row["LIBTYPAV"]?.ToString();
 
 
-              
+
                         var existingTypeAvenant = await _dbContext.t_type_avenant.FirstOrDefaultAsync(s => s.r_code_metier == codeType);
                         if (existingTypeAvenant != null)
                         {
@@ -2351,12 +2351,12 @@ ON q.CODEASSU = a.CODEASSU
                 await _traceService.TraceActionAsync(TYPE_ACTION.CONSULTER_DETAIL_POLICE, userId: dataUser.r_id, userEmail: dataUser.r_email, description: $"Consulter le détail de la police : {body.codeIntermediaire} - {body.numPolice} - {body.numAvenant}");
 
 
-               if (body == null)
+                if (body == null)
                 {
                     return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Le corps de la requête est manquant.", instance: HttpContext.Request.Path));
                 }
 
-               if (string.IsNullOrWhiteSpace(body.codeIntermediaire))
+                if (string.IsNullOrWhiteSpace(body.codeIntermediaire))
                 {
                     return BadRequest(GeneraleRetour.BuildBadRequest(detail: "Le code de l'intermédiaire est obligatoire.", instance: HttpContext.Request.Path));
                 }
@@ -2430,7 +2430,7 @@ ON q.CODEASSU = a.CODEASSU
                 var row = rows.First();
 
 
-           
+
                 if (row.ContainsKey("NUMEQUIT") &&
                     int.TryParse(row["NUMEQUIT"]?.ToString(), out int numEquit) &&
                     numEquit < 0)
@@ -2450,8 +2450,8 @@ ON q.CODEASSU = a.CODEASSU
                     codeIntermediaire = row["CODEINTE"]?.ToString(),
                     nomIntermediaire = row["RAISOCIN"]?.ToString(),
 
-                    dateEffet = row["DATEEFFE"] == null || row["DATEEFFE"] == DBNull.Value  ? null : Convert.ToDateTime(row["DATEEFFE"]),
-                    dateEcheance = row["DATEECHE"] == null ||   row["DATEECHE"] == DBNull.Value ? null : Convert.ToDateTime(row["DATEECHE"]),
+                    dateEffet = row["DATEEFFE"] == null || row["DATEEFFE"] == DBNull.Value ? null : Convert.ToDateTime(row["DATEEFFE"]),
+                    dateEcheance = row["DATEECHE"] == null || row["DATEECHE"] == DBNull.Value ? null : Convert.ToDateTime(row["DATEECHE"]),
 
                     dateCreation = row["CREE__LE"] == null ||
                                    row["CREE__LE"] == DBNull.Value
@@ -3168,14 +3168,14 @@ WHERE vr.CODEINTE = :codeInte
 
                 string sqlPolice = @"SELECT p.BONUMALU FROM POLICE p WHERE p.CODEINTE = :codeIntermediaire AND p.NUMEPOLI = :numPolice AND p.AVENMODI = :numAvenant";
 
-                var parametrePolice= new Dictionary<string, object>
+                var parametrePolice = new Dictionary<string, object>
                 {
                     { ":codeIntermediaire", codeIntermediaire },
                     { ":numPolice", numPolice },
                     { ":numAvenant", numAvenant }
                 };
 
-             
+
                 var rowsPolice = await _oracleService.ExecuteQueryAsync(sqlPolice, parametrePolice);
 
                 decimal bonusMalusValue = 0; // Valeur par défaut si la police n'est pas trouvée
@@ -3183,19 +3183,17 @@ WHERE vr.CODEINTE = :codeInte
                 if (rowsPolice != null && rowsPolice.Any())
                 {
                     var rowPolice = rowsPolice.First();
-                    var bonusMalus = rowPolice.ContainsKey("BONUMALU") ? rowPolice["BONUMALU"]?.ToString() : "1";
+                    var bonusMalus = rowPolice.TryGetValue("BONUMALU", out var value) ? value?.ToString() ?? "1" : "1";
 
-
-
-                     bonusMalusValue = 100 * (1 - decimal.Parse(
+                    bonusMalusValue = 100 * (1 - decimal.Parse(
                         bonusMalus,
                         CultureInfo.GetCultureInfo("fr-FR")
                     ));
 
                 }
 
-          
-          
+
+
 
 
 
@@ -3580,7 +3578,9 @@ NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
   vr.MARQREMO,
   vr.TYPEREMO ,
   vr.CHASREMO ,
+  vr.ANNEREMO ,
   vr.MATRREMO ,
+  vr.CHAUTIRE ,
   vr.DATEENTR ,
   vr.DATE_MEC ,
   vr.CHAUTIRE ,
@@ -3589,6 +3589,25 @@ NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
   vr.REGICOMM ,
   s.GENRASSU,
   s.CODEPROF,
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'GENRE_AUTO'
+          AND md.CODESOUR = 'RM'
+    ), '') AS ""genre_vehicule_remo"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST) FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100 AND md.NOM_TABL = 'TYPE_VEHICULE'
+          AND md.CODESOUR = 'RM'
+    ), '') AS ""type_vehicule_remo"",
+
+'RM' AS ""CODGENAUREMO"",
+
+
+NVL(vr.CHAUTIRE * 1000, 0) AS ""charge_utile_remo"",
 
     NVL((
         CASE
@@ -3750,7 +3769,7 @@ WHERE
 ";
 
 
-      
+
 
                 // =====================================================
                 // 5. EXECUTION DE LA REQUETE ORACLE
@@ -3761,7 +3780,7 @@ WHERE
                     parameters
                 );
 
-  
+
                 if (rows == null || !rows.Any())
                 {
                     return NotFound(
@@ -3778,7 +3797,7 @@ WHERE
                     code_compagnie = _paramAsaciData.codeCompagnie,
                     code_intermediaire = intermediaire.r_code_eAtci,
                     code_demandeur = userEdition.r_code_eAtci,
-                    taux_bns = bonusMalusValue
+                    taux_bns = bonusMalusValue.ToString("0.##", CultureInfo.InvariantCulture)
                     // code_demandeur = "01M93H5REK7Y48TRHDGH57ZCV7",
                 };
 
@@ -3789,108 +3808,309 @@ WHERE
 
 
                 // Mapper les résultats (pagination déjà effectuée dans la requête SQL)
-                var results = rows.Select(row => new DemandeEditionRequest
+                //var results = rows.Select(row => new DemandeEditionRequest
+                //{
+
+                //    numero_police = row.ContainsKey("numero_police") ? row["numero_police"]?.ToString() : null,
+                //    code_nature_attestation = row.ContainsKey("code_nature_attestation") ? row["code_nature_attestation"]?.ToString() : null,
+                //    garantie = row.ContainsKey("garantie") ? row["garantie"]?.ToString() : null,
+                //    categorie_socio_professionnelle = row.ContainsKey("categorie_socio_professionnelle") ? row["categorie_socio_professionnelle"]?.ToString() : null,
+                //    nombre_annees_sans_sinistre = row.ContainsKey("nombre_annees_sans_sinistre") ? row["nombre_annees_sans_sinistre"]?.ToString() : null,
+                //    charge_utile = row.ContainsKey("charge_utile") ? row["charge_utile"]?.ToString() : "NA",
+                //    //   charge_utile =  "150",
+
+                //    type_point_vente_compagnie = row.ContainsKey("type_point_vente_compagnie") ? row["type_point_vente_compagnie"]?.ToString() : null,
+                //    code_point_vente_compagnie = row.ContainsKey("code_point_vente_compagnie") ? row["code_point_vente_compagnie"]?.ToString() : null,
+                //    denomination_point_vente_compagnie = row.ContainsKey("denom_point_vente") ? row["denom_point_vente"]?.ToString() : null,
+                //    contrat = row.ContainsKey("contrat") ? row["contrat"]?.ToString() : null,
+                //    zone_circulation = row.ContainsKey("zone_circulation") ? row["zone_circulation"]?.ToString() : null,
+                //    date_demande_edition = row.ContainsKey("date_demande_edition") ? row["date_demande_edition"]?.ToString() : null,
+                //    date_souscription = row.ContainsKey("date_souscription") ? (row["date_souscription"]?.ToString()) : null,
+                //    date_effet = row.ContainsKey("date_effet") ? (row["date_effet"]?.ToString()) : null,
+                //    //  date_echeance = row.ContainsKey("date_echeance") ? (row["date_echeance"]?.ToString()) : null,
+
+                //    //   date_echeance = row.ContainsKey("date_echeance") && DateTime.TryParse(row["date_echeance"]?.ToString(), out var dateEcheance) ? dateEcheance.AddDays(1).ToString("yyyy-MM-dd") : null,
+
+
+
+                //    date_echeance = row.ContainsKey("date_echeance") && DateTime.TryParse(row["date_echeance"]?.ToString(), out var dateEcheance)
+                //    ? (
+                //    row.ContainsKey("date_effet")
+                //    && DateTime.TryParse(row["date_effet"]?.ToString(), out var dateEffet)
+                //    && dateEffet >= dateEcheance.AddMonths(1)
+                //    ? dateEcheance.ToString("yyyy-MM-dd")
+                //    : dateEcheance.AddDays(1).ToString("yyyy-MM-dd")
+                //    ) : null,
+
+
+                //    genre_vehicule = row.ContainsKey("genre_vehicule") ? row["genre_vehicule"]?.ToString() : "NA",
+                //    numero_immatriculation = row.ContainsKey("numero_immatriculation") ? ReplaceString(row["numero_immatriculation"]?.ToString(), caracteres) : "NA",
+                //    type_vehicule = row.ContainsKey("type_vehicule") ? row["type_vehicule"]?.ToString() : "NA",
+                //    model_vehicule = row.ContainsKey("model_vehicule") ? row["model_vehicule"]?.ToString() : "NA",
+                //    categorie_vehicule = row.ContainsKey("categorie_vehicule") ? row["categorie_vehicule"]?.ToString() : "NA",
+                //    usage_vehicule = row.ContainsKey("usage_vehicule") ? row["usage_vehicule"]?.ToString() : "NA",
+                //    source_energie = row.ContainsKey("source_energie") ? row["source_energie"]?.ToString() : "NA",
+                //    marque_vehicule = row.ContainsKey("marque_vehicule") ? row["marque_vehicule"]?.ToString() : "NA",
+
+                //    puissance_fiscale = row.ContainsKey("puissance_fiscale") ? row["puissance_fiscale"]?.ToString() : "NA",
+                //    numero_chassis = row.ContainsKey("numero_chassis") ? row["numero_chassis"]?.ToString() : "NA",
+                //    numero_moteur = row.ContainsKey("numero_moteur") ? row["numero_moteur"]?.ToString() : "NA",
+                //    numero_carte_brune_physique = row.ContainsKey("numero_carte_brune_physique") ? row["numero_carte_brune_physique"]?.ToString() : "NA",
+                //    numero_rccm = row.ContainsKey("numero_rccm") ? row["numero_rccm"]?.ToString() : "NA",
+                //    cylindree = (row.ContainsKey("cylindree") ? (Convert.ToInt32(row["cylindree"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["cylindree"])) : 1).ToString(),
+
+                //    bureau_enregistreur = row.ContainsKey("bureau_enregistreur") ? row["bureau_enregistreur"]?.ToString() : "NA",
+
+                //    nom_souscripteur = row.ContainsKey("nom_souscripteur") ? row["nom_souscripteur"]?.ToString() : "NA",
+                //    type_souscripteur = row.ContainsKey("type_souscripteur") ? row["type_souscripteur"]?.ToString() : "NA",
+                //    adresse_mail_souscripteur = row.ContainsKey("adresse_mail_souscripteur") ? row["adresse_mail_souscripteur"]?.ToString() : "NA",
+                //    numero_telephone_souscripteur = row.ContainsKey("tel_souscripteur") ? row["tel_souscripteur"]?.ToString()?.Replace(" ", "") ?? "NA" : "NA",
+                //    boite_postale_souscripteur = row.ContainsKey("boite_postale_souscripteur") ? row["boite_postale_souscripteur"]?.ToString() : "NA",
+
+                //    nombre_place = row.ContainsKey("nombre_place") ? row["nombre_place"]?.ToString() : "NA",
+
+                //    nom_assure = row.ContainsKey("nom_assure") ? row["nom_assure"]?.ToString() : "NA",
+                //    type_assure = row.ContainsKey("type_assure") ? row["type_assure"]?.ToString() : "NA",
+                //    adresse_mail_assure = row.ContainsKey("adresse_mail_assure") ? row["adresse_mail_assure"]?.ToString() : "NA",
+
+                //    numero_telephone_assure = row.ContainsKey("tel_assure") ? row["tel_assure"]?.ToString()?.Replace(" ", "") ?? "NA" : "NA",
+
+                //    profession_assure = row.ContainsKey("profession_assure") ? row["profession_assure"]?.ToString() : "NA",
+                //    boite_postale_assure = row.ContainsKey("boite_postale_assure") ? row["boite_postale_assure"]?.ToString() : "NA",
+                //    date_premiere_mise_en_circulation = row.ContainsKey("date_prem_mise_circ") ? row["date_prem_mise_circ"]?.ToString() : "NA",
+                //    valeur_neuve = row.ContainsKey("valeur_neuve") ? row["valeur_neuve"]?.ToString() : "NA",
+                //    valeur_venale = row.ContainsKey("valeur_venale") ? row["valeur_venale"]?.ToString() : "NA",
+                //    montant_autres_garanties = row.ContainsKey("montant_autres_garanties") ? row["montant_autres_garanties"]?.ToString() : "NA",
+                //    montant_prime_nette_total = row.ContainsKey("prime_nette_tot") ? row["prime_nette_tot"]?.ToString() : "NA",
+                //    montant_accessoires = row.ContainsKey("montant_accessoires") ? row["montant_accessoires"]?.ToString() : "NA",
+                //    montant_taxes = row.ContainsKey("montant_taxes") ? row["montant_taxes"]?.ToString() : "NA",
+                //    montant_carte_brune = row.ContainsKey("montant_carte_brune") ? row["montant_carte_brune"]?.ToString() : "NA",
+                //    fga = row.ContainsKey("fga") ? row["fga"]?.ToString() : "NA",
+                //    //  rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
+
+                //    //   var isDevelopment = _env.IsDevelopment();
+
+                //    //   rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
+                //    //   prime_rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : "NA",
+
+                //    //     rc = "129058",
+                //    //  prime_rc = "129058",
+
+                //    rc = row.ContainsKey("rc") && row["rc"] != null ? (Convert.ToInt32(row["rc"]) + (1000)).ToString() : "NA",
+                //    prime_rc = row.ContainsKey("rc") && row["rc"] != null ? (Convert.ToInt32(row["rc"]) + (1000)).ToString() : "NA",
+
+
+
+                //    montant_prime_ttc = row.ContainsKey("montant_prime_ttc") ? Convert.ToInt32(row["montant_prime_ttc"] ?? 0) : 0,
+                //    poids_total_autorise_en_charge = row.ContainsKey("charge_utile") ? (Convert.ToInt32(row["charge_utile"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["charge_utile"])) : 1
+                //    //poids_total_autorise_en_charge = 150
+
+                //}).ToList();
+
+
+                var results = new List<DemandeEditionRequest>();
+
+                foreach (var row in rows)
                 {
 
-                    numero_police = row.ContainsKey("numero_police") ? row["numero_police"]?.ToString() : null,
-                    code_nature_attestation = row.ContainsKey("code_nature_attestation") ? row["code_nature_attestation"]?.ToString() : null,
-                    garantie = row.ContainsKey("garantie") ? row["garantie"]?.ToString() : null,
-                    categorie_socio_professionnelle = row.ContainsKey("categorie_socio_professionnelle") ? row["categorie_socio_professionnelle"]?.ToString() : null,
-                    nombre_annees_sans_sinistre = row.ContainsKey("nombre_annees_sans_sinistre") ? row["nombre_annees_sans_sinistre"]?.ToString() : null,
-                    charge_utile = row.ContainsKey("charge_utile") ? row["charge_utile"]?.ToString() : "NA",
-                 //   charge_utile =  "150",
-
-                    type_point_vente_compagnie = row.ContainsKey("type_point_vente_compagnie") ? row["type_point_vente_compagnie"]?.ToString() : null,
-                    code_point_vente_compagnie = row.ContainsKey("code_point_vente_compagnie") ? row["code_point_vente_compagnie"]?.ToString() : null,
-                    denomination_point_vente_compagnie = row.ContainsKey("denom_point_vente") ? row["denom_point_vente"]?.ToString() : null,
-                    contrat = row.ContainsKey("contrat") ? row["contrat"]?.ToString() : null,
-                    zone_circulation = row.ContainsKey("zone_circulation") ? row["zone_circulation"]?.ToString() : null,
-                    date_demande_edition = row.ContainsKey("date_demande_edition") ? row["date_demande_edition"]?.ToString() : null,
-                    date_souscription = row.ContainsKey("date_souscription") ? (row["date_souscription"]?.ToString()) : null,
-                    date_effet = row.ContainsKey("date_effet") ? (row["date_effet"]?.ToString()) : null,
-                    //  date_echeance = row.ContainsKey("date_echeance") ? (row["date_echeance"]?.ToString()) : null,
-
-                    //   date_echeance = row.ContainsKey("date_echeance") && DateTime.TryParse(row["date_echeance"]?.ToString(), out var dateEcheance) ? dateEcheance.AddDays(1).ToString("yyyy-MM-dd") : null,
+                   
+                    var matriculeRemorque = row.ContainsKey("MATRREMO") ? ReplaceString(row["MATRREMO"]?.ToString(), caracteres)?.Trim() : null;
+                     
+                    var dateEffetLocale = row.ContainsKey("date_effet") ? (row["date_effet"]?.ToString()) : null;
+                    var dateEcheanceLocale = row.ContainsKey("date_echeance") && DateTime.TryParse(row["date_echeance"]?.ToString(), out var dateEcheanceCalcule)
+                ? (
+                row.ContainsKey("date_effet")
+                && DateTime.TryParse(row["date_effet"]?.ToString(), out var dateEffetCalcule)
+                && dateEffetCalcule >= dateEcheanceCalcule.AddMonths(1)
+                ? dateEcheanceCalcule.ToString("yyyy-MM-dd")
+                : dateEcheanceCalcule.AddDays(1).ToString("yyyy-MM-dd")
+                ) : null;
 
 
+                    var montantPrimeTTC = row.ContainsKey("montant_prime_ttc") ? Convert.ToInt32(row["montant_prime_ttc"] ?? 0) : 0;
+                    var montantRemorqueTTC = 0;
 
-                    date_echeance = row.ContainsKey("date_echeance") && DateTime.TryParse(row["date_echeance"]?.ToString(), out var dateEcheance)
-                    ? (
-                    row.ContainsKey("date_effet")
-                    && DateTime.TryParse(row["date_effet"]?.ToString(), out var dateEffet)
-                    && dateEffet >= dateEcheance.AddMonths(1)
-                    ? dateEcheance.ToString("yyyy-MM-dd")
-                    : dateEcheance.AddDays(1).ToString("yyyy-MM-dd")
-                    ) : null,
+                    if (!string.IsNullOrWhiteSpace(matriculeRemorque))
+                    {
+                        montantRemorqueTTC = 2000;
+                        montantPrimeTTC = montantPrimeTTC - montantRemorqueTTC;
+                    }
+
+                    var demande = new DemandeEditionRequest
+                            {
+
+                        contrat = row.ContainsKey("contrat") ? row["contrat"]?.ToString() : null,
+                        numero_police =  row.ContainsKey("numero_police") ? row["numero_police"]?.ToString() : null,
+                        bureau_enregistreur  = row.ContainsKey("bureau_enregistreur") ? row["bureau_enregistreur"]?.ToString() : "NA",
+         
+
+                        type_point_vente_compagnie = row.ContainsKey("type_point_vente_compagnie") ? row["type_point_vente_compagnie"]?.ToString() : null,
+                        code_point_vente_compagnie = row.ContainsKey("code_point_vente_compagnie") ? row["code_point_vente_compagnie"]?.ToString() : null,
+                        denomination_point_vente_compagnie = row.ContainsKey("denom_point_vente") ? row["denom_point_vente"]?.ToString() : null,
 
 
-                    genre_vehicule = row.ContainsKey("genre_vehicule") ? row["genre_vehicule"]?.ToString() : "NA",
-                    numero_immatriculation = row.ContainsKey("numero_immatriculation") ? ReplaceString(row["numero_immatriculation"]?.ToString(), caracteres) : "NA",
-                    type_vehicule = row.ContainsKey("type_vehicule") ? row["type_vehicule"]?.ToString() : "NA",
-                    model_vehicule = row.ContainsKey("model_vehicule") ? row["model_vehicule"]?.ToString() : "NA",
-                    categorie_vehicule = row.ContainsKey("categorie_vehicule") ? row["categorie_vehicule"]?.ToString() : "NA",
-                    usage_vehicule = row.ContainsKey("usage_vehicule") ? row["usage_vehicule"]?.ToString() : "NA",
-                    source_energie = row.ContainsKey("source_energie") ? row["source_energie"]?.ToString() : "NA",
-                    marque_vehicule = row.ContainsKey("marque_vehicule") ? row["marque_vehicule"]?.ToString() : "NA",
+                        nom_souscripteur = row.ContainsKey("nom_souscripteur") ? row["nom_souscripteur"]?.ToString() : "NA",
+                        type_souscripteur = row.ContainsKey("type_souscripteur") ? row["type_souscripteur"]?.ToString() : "NA",
+                        adresse_mail_souscripteur = row.ContainsKey("adresse_mail_souscripteur") ? row["adresse_mail_souscripteur"]?.ToString() : "NA",
+                        numero_telephone_souscripteur = row.ContainsKey("tel_souscripteur") ? row["tel_souscripteur"]?.ToString()?.Replace(" ", "") ?? "NA" : "NA",
+                        boite_postale_souscripteur = row.ContainsKey("boite_postale_souscripteur") ? row["boite_postale_souscripteur"]?.ToString() : "NA",
+                        numero_rccm = row.ContainsKey("numero_rccm") ? row["numero_rccm"]?.ToString() : "NA",
 
-                    puissance_fiscale = row.ContainsKey("puissance_fiscale") ? row["puissance_fiscale"]?.ToString() : "NA",
-                    numero_chassis = row.ContainsKey("numero_chassis") ? row["numero_chassis"]?.ToString() : "NA",
-                    numero_moteur = row.ContainsKey("numero_moteur") ? row["numero_moteur"]?.ToString() : "NA",
-                    numero_carte_brune_physique = row.ContainsKey("numero_carte_brune_physique") ? row["numero_carte_brune_physique"]?.ToString() : "NA",
-                    numero_rccm = row.ContainsKey("numero_rccm") ? row["numero_rccm"]?.ToString() : "NA",
-                    cylindree = (row.ContainsKey("cylindree") ? (Convert.ToInt32(row["cylindree"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["cylindree"])) : 1).ToString(),
 
-                    bureau_enregistreur = row.ContainsKey("bureau_enregistreur") ? row["bureau_enregistreur"]?.ToString() : "NA",
-
-                    nom_souscripteur = row.ContainsKey("nom_souscripteur") ? row["nom_souscripteur"]?.ToString() : "NA",
-                    type_souscripteur = row.ContainsKey("type_souscripteur") ? row["type_souscripteur"]?.ToString() : "NA",
-                    adresse_mail_souscripteur = row.ContainsKey("adresse_mail_souscripteur") ? row["adresse_mail_souscripteur"]?.ToString() : "NA",
-                    numero_telephone_souscripteur = row.ContainsKey("tel_souscripteur") ? row["tel_souscripteur"]?.ToString()?.Replace(" ", "") ?? "NA" : "NA",
-                    boite_postale_souscripteur = row.ContainsKey("boite_postale_souscripteur") ? row["boite_postale_souscripteur"]?.ToString() : "NA",
-
-                    nombre_place = row.ContainsKey("nombre_place") ? row["nombre_place"]?.ToString() : "NA",
-
-                    nom_assure = row.ContainsKey("nom_assure") ? row["nom_assure"]?.ToString() : "NA",
-                    type_assure = row.ContainsKey("type_assure") ? row["type_assure"]?.ToString() : "NA",
-                    adresse_mail_assure = row.ContainsKey("adresse_mail_assure") ? row["adresse_mail_assure"]?.ToString() : "NA",
-
-                    numero_telephone_assure = row.ContainsKey("tel_assure") ? row["tel_assure"]?.ToString()?.Replace(" ", "") ?? "NA" : "NA",
-
-                    profession_assure = row.ContainsKey("profession_assure") ? row["profession_assure"]?.ToString() : "NA",
-                    boite_postale_assure = row.ContainsKey("boite_postale_assure") ? row["boite_postale_assure"]?.ToString() : "NA",
-                    date_premiere_mise_en_circulation = row.ContainsKey("date_prem_mise_circ") ? row["date_prem_mise_circ"]?.ToString() : "NA",
-                    valeur_neuve = row.ContainsKey("valeur_neuve") ? row["valeur_neuve"]?.ToString() : "NA",
-                    valeur_venale = row.ContainsKey("valeur_venale") ? row["valeur_venale"]?.ToString() : "NA",
-                    montant_autres_garanties = row.ContainsKey("montant_autres_garanties") ? row["montant_autres_garanties"]?.ToString() : "NA",
-                    montant_prime_nette_total = row.ContainsKey("prime_nette_tot") ? row["prime_nette_tot"]?.ToString() : "NA",
-                    montant_accessoires = row.ContainsKey("montant_accessoires") ? row["montant_accessoires"]?.ToString() : "NA",
-                    montant_taxes = row.ContainsKey("montant_taxes") ? row["montant_taxes"]?.ToString() : "NA",
-                    montant_carte_brune = row.ContainsKey("montant_carte_brune") ? row["montant_carte_brune"]?.ToString() : "NA",
-                    fga = row.ContainsKey("fga") ? row["fga"]?.ToString() : "NA",
-                    //  rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
-
-                    //   var isDevelopment = _env.IsDevelopment();
-
-                 //   rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
-                 //   prime_rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : "NA",
-
-               //     rc = "12906",
-                //   prime_rc = "12906",
-
-                  rc = row.ContainsKey("rc") && row["rc"] != null ? (Convert.ToInt32(row["rc"]) + ( 1000) ).ToString() : "NA",
-                 prime_rc = row.ContainsKey("rc") && row["rc"] != null ? (Convert.ToInt32(row["rc"]) + ( 1000) ).ToString() : "NA",
+                        nom_assure = row.ContainsKey("nom_assure") ? row["nom_assure"]?.ToString() : "NA",
+                        type_assure = row.ContainsKey("type_assure") ? row["type_assure"]?.ToString() : "NA",
+                        adresse_mail_assure = row.ContainsKey("adresse_mail_assure") ? row["adresse_mail_assure"]?.ToString() : "NA",
+                        numero_telephone_assure = row.ContainsKey("tel_assure") ? row["tel_assure"]?.ToString()?.Replace(" ", "") ?? "NA" : "NA",
+                        profession_assure = row.ContainsKey("profession_assure") ? row["profession_assure"]?.ToString() : "NA",
+                        boite_postale_assure = row.ContainsKey("boite_postale_assure") ? row["boite_postale_assure"]?.ToString() : "NA",
 
 
 
+                        categorie_socio_professionnelle = row.ContainsKey("categorie_socio_professionnelle") ? row["categorie_socio_professionnelle"]?.ToString() : null,
+                        nombre_annees_sans_sinistre = row.ContainsKey("nombre_annees_sans_sinistre") ? row["nombre_annees_sans_sinistre"]?.ToString() : null,
+
+                        code_nature_attestation = row.ContainsKey("code_nature_attestation") ? row["code_nature_attestation"]?.ToString() : "NA",
+                        charge_utile = row.ContainsKey("charge_utile") ? row["charge_utile"]?.ToString() : "NA",
+
+                        zone_circulation = row.ContainsKey("zone_circulation") ? row["zone_circulation"]?.ToString() : null,
+                        date_demande_edition = row.ContainsKey("date_demande_edition") ? row["date_demande_edition"]?.ToString() : null,
+                        date_souscription = row.ContainsKey("date_souscription") ? (row["date_souscription"]?.ToString()) : null,
+
+                        date_effet = dateEffetLocale,
+                        date_echeance = dateEcheanceLocale,
 
 
-                    montant_prime_ttc = row.ContainsKey("montant_prime_ttc") ? Convert.ToInt32(row["montant_prime_ttc"] ?? 0) : 0,
-                    poids_total_autorise_en_charge = row.ContainsKey("charge_utile") ? (Convert.ToInt32(row["charge_utile"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["charge_utile"])) : 1
-                    //poids_total_autorise_en_charge = 150
+                        genre_vehicule = row.ContainsKey("genre_vehicule") ? row["genre_vehicule"]?.ToString() : "NA",
+                        numero_immatriculation = row.ContainsKey("numero_immatriculation") ? ReplaceString(row["numero_immatriculation"]?.ToString(), caracteres) : "NA",
+                        type_vehicule = row.ContainsKey("type_vehicule") ? row["type_vehicule"]?.ToString() : "NA",
+                        model_vehicule = row.ContainsKey("model_vehicule") ? row["model_vehicule"]?.ToString() : "NA",
+                        categorie_vehicule = row.ContainsKey("categorie_vehicule") ? row["categorie_vehicule"]?.ToString() : "NA",
+                        usage_vehicule = row.ContainsKey("usage_vehicule") ? row["usage_vehicule"]?.ToString() : "NA",
+                        source_energie = row.ContainsKey("source_energie") ? row["source_energie"]?.ToString() : "NA",
+                        marque_vehicule = row.ContainsKey("marque_vehicule") ? row["marque_vehicule"]?.ToString() : "NA",
+                        puissance_fiscale = row.ContainsKey("puissance_fiscale") ? row["puissance_fiscale"]?.ToString() : "NA",
+                        numero_chassis = row.ContainsKey("numero_chassis") ? row["numero_chassis"]?.ToString() : "NA",
+                        numero_moteur = row.ContainsKey("numero_moteur") ? row["numero_moteur"]?.ToString() : "NA",
+                        numero_carte_brune_physique = row.ContainsKey("numero_carte_brune_physique") ? row["numero_carte_brune_physique"]?.ToString() : "NA",
+                        cylindree = (row.ContainsKey("cylindree") ? (Convert.ToInt32(row["cylindree"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["cylindree"])) : 1).ToString(),
+                        date_premiere_mise_en_circulation = row.ContainsKey("date_prem_mise_circ") ? row["date_prem_mise_circ"]?.ToString() : "NA",
+                        valeur_neuve = row.ContainsKey("valeur_neuve") ? row["valeur_neuve"]?.ToString() : "NA",
+                        valeur_venale = row.ContainsKey("valeur_venale") ? row["valeur_venale"]?.ToString() : "NA",
+                        nombre_place = row.ContainsKey("nombre_place") ? row["nombre_place"]?.ToString() : "NA",
 
-                }).ToList();
+                        montant_autres_garanties = row.ContainsKey("montant_autres_garanties") ? row["montant_autres_garanties"]?.ToString() : "NA",
+                        montant_prime_nette_total = row.ContainsKey("prime_nette_tot") ? row["prime_nette_tot"]?.ToString() : "NA",
+                        montant_accessoires = row.ContainsKey("montant_accessoires") ? row["montant_accessoires"]?.ToString() : "NA",
+                        montant_taxes = row.ContainsKey("montant_taxes") ? row["montant_taxes"]?.ToString() : "NA",
+                        montant_carte_brune = row.ContainsKey("montant_carte_brune") ? row["montant_carte_brune"]?.ToString() : "NA",
+                        fga = row.ContainsKey("fga") ? row["fga"]?.ToString() : "NA",
+                        garantie = row.ContainsKey("garantie") ? row["garantie"]?.ToString() : null,
 
-               
+
+                        //   rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
+                        //   prime_rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : "NA",
+
+                       //  rc = "155190",
+                       //  prime_rc = "155190",
+
+                         rc = row.ContainsKey("rc") && row["rc"] != null ? (Convert.ToInt32(row["rc"]) + (1000)).ToString() : "NA",
+                         prime_rc = row.ContainsKey("rc") && row["rc"] != null ? (Convert.ToInt32(row["rc"]) + (1000)).ToString() : "NA",
+
+
+
+                        montant_prime_ttc = montantPrimeTTC,
+                        poids_total_autorise_en_charge = row.ContainsKey("charge_utile") ? (Convert.ToInt32(row["charge_utile"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["charge_utile"])) : 1
+
+                    };
+
+
+
+                    // Ajouter la première ligne
+                    results.Add(demande);
+
+                    // Vérifier si un véhicule remorqué existe
+
+
+                    if (!string.IsNullOrWhiteSpace(matriculeRemorque))
+                    {
+                        // Dupliquer la demande pour le véhicule remorqué
+                        var demandeRemorque = new DemandeEditionRequest
+                        {
+                            // Reprendre les informations communes
+                            contrat = demande.contrat,
+                            numero_police = demande.numero_police,
+                            numero_immatriculation = !string.IsNullOrWhiteSpace(matriculeRemorque) ? ReplaceString(matriculeRemorque, caracteres) : "NA",
+
+                            bureau_enregistreur = demande.bureau_enregistreur,
+                            type_point_vente_compagnie = demande.type_point_vente_compagnie,
+                            code_point_vente_compagnie = demande.code_point_vente_compagnie,
+                            denomination_point_vente_compagnie = demande.denomination_point_vente_compagnie,
+
+                            nom_souscripteur = demande.nom_souscripteur,
+                            type_souscripteur = demande.type_souscripteur,
+                            adresse_mail_souscripteur = demande.adresse_mail_souscripteur,
+                            numero_telephone_souscripteur = demande.numero_telephone_souscripteur,
+                            boite_postale_souscripteur = demande.boite_postale_souscripteur,
+                            numero_rccm = demande.numero_rccm,
+
+
+                            nom_assure = demande.nom_assure,
+                            type_assure = demande.type_assure,
+                            adresse_mail_assure = demande.adresse_mail_assure,
+                            numero_telephone_assure = demande.numero_telephone_assure,
+                            profession_assure = demande.profession_assure,
+                            boite_postale_assure = demande.boite_postale_assure,
+                            categorie_socio_professionnelle = demande.categorie_socio_professionnelle,
+                            nombre_annees_sans_sinistre = demande.nombre_annees_sans_sinistre,
+
+                            code_nature_attestation = demande.code_nature_attestation,
+
+                            zone_circulation = demande.zone_circulation,
+                            date_demande_edition = demande.date_demande_edition,
+                            date_souscription = demande.date_souscription,
+                            date_effet = demande.date_effet,
+                            date_echeance = demande.date_echeance,
+                            numero_chassis = row.ContainsKey("CHASREMO") ? row["CHASREMO"]?.ToString() : "NA",
+                            marque_vehicule = row.ContainsKey("MARQREMO") ? row["MARQREMO"]?.ToString() : "NA",
+                            source_energie = demande.source_energie,
+                            puissance_fiscale = demande.puissance_fiscale,
+                            cylindree = demande.cylindree,
+                            type_vehicule = row.ContainsKey("type_vehicule_remo") ? row["type_vehicule_remo"]?.ToString() : "NA",
+                            categorie_vehicule = demande.categorie_vehicule,
+                            numero_carte_brune_physique = demande.numero_carte_brune_physique,
+                            usage_vehicule = demande.usage_vehicule,
+                            numero_moteur = demande.numero_moteur,
+                            model_vehicule = row.ContainsKey("TYPEREMO") ? row["TYPEREMO"]?.ToString() : "NA",
+                            charge_utile = row.ContainsKey("charge_utile_remo") ? row["charge_utile_remo"]?.ToString() : "NA",
+                            poids_total_autorise_en_charge = row.ContainsKey("charge_utile_remo") ? (Convert.ToInt32(row["charge_utile_remo"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["charge_utile_remo"])) : 1,
+
+
+
+                            genre_vehicule = row.ContainsKey("genre_vehicule_remo") ? row["genre_vehicule_remo"]?.ToString() : "NA",
+                            valeur_neuve = demande.valeur_neuve,
+                            valeur_venale = demande.valeur_venale,
+                            nombre_place = "1",
+
+                            montant_autres_garanties = "0",
+                            montant_prime_nette_total = "0",
+                            montant_accessoires = "0",
+                            montant_taxes = "0",
+                            montant_carte_brune = "0",
+                            fga = "0",
+                            garantie = "0",
+
+                            rc = "0",
+                            prime_rc = "0",
+
+                            montant_prime_ttc = montantRemorqueTTC,
+
+                        };
+
+                        results.Add(demandeRemorque);
+                    }
+                }
+
+
 
                 bodySoucription.liste_demande = results;
 
@@ -3899,7 +4119,6 @@ WHERE
                 string requestJson = JsonConvert.SerializeObject(bodySoucription);
 
 
-  
 
                 t_requete_edition req = new t_requete_edition
                 {
@@ -3920,70 +4139,217 @@ WHERE
 
 
 
-                var lignes = rows.Select(row => new t_requete_edition_ligne
+                //var lignes = rows.Select(row => new t_requete_edition_ligne
+                //{
+                //    r_id_requete_edition_fk = req.r_id,
+
+                //    r_payload = JsonConvert.SerializeObject(row),
+                //    r_code_int_ge = row.ContainsKey("CODINTGE") ? row["CODINTGE"]?.ToString() : null,
+                //    r_code_risque = row.ContainsKey("CODERISQ") ? row["CODERISQ"]?.ToString() : null,
+                //    r_cat_risque = row.ContainsKey("CATERISQ") ? row["CATERISQ"]?.ToString() : null,
+                //    r_code_genre_auto = row.ContainsKey("CODGENAU") ? row["CODGENAU"]?.ToString() : null,
+                //    r_date_entr = row.ContainsKey("DATEENTR") && DateTime.TryParse(row["DATEENTR"]?.ToString(), out var dateEntr) ? dateEntr : null,
+                //    r_nature_risque = 'V'.ToString(),
+                //    r_nature_document = 'J'.ToString(),
+                //    r_code_branche = "40",
+
+
+                //    r_numero_immatriculation = row.ContainsKey("numero_immatriculation") ? ReplaceString(row["numero_immatriculation"]?.ToString(), caracteres) : "NA",
+                //    r_num_chassi = row.ContainsKey("NUMECHAS") ? row["NUMECHAS"]?.ToString() : null,
+                //    r_poids_vehi = row.ContainsKey("POIDVEHI") && decimal.TryParse(row["POIDVEHI"]?.ToString(), out var poidsVehi) ? poidsVehi : null,
+                //    r_puis_vehi = row.ContainsKey("PUISVEHI") && decimal.TryParse(row["PUISVEHI"]?.ToString(), out var puisVehi) ? puisVehi : null,
+                //    r_cylindre = row.ContainsKey("CYLIVEHI") && decimal.TryParse(row["CYLIVEHI"]?.ToString(), out var cylVehi) ? cylVehi : null,
+                //    r_valeur_venale = row.ContainsKey("VALEVENA") && decimal.TryParse(row["VALEVENA"]?.ToString(), out var valeurVenale) ? valeurVenale : null,
+                //    r_valeur_neuf = row.ContainsKey("VALENEUF") && decimal.TryParse(row["VALENEUF"]?.ToString(), out var valeurNeuve) ? valeurNeuve : null,
+                //    r_code_usage = row.ContainsKey("CODUSAAU") ? row["CODUSAAU"]?.ToString() : null,
+
+                //    r_type_permis = row.ContainsKey("CODTYPPE") ? row["CODTYPPE"]?.ToString() : null,
+                //    r_num_permis = row.ContainsKey("NUMEPERM") ? row["NUMEPERM"]?.ToString() : null,
+                //    r_lieu_permis = row.ContainsKey("LIEUPERM") ? row["LIEUPERM"]?.ToString() : null,
+                //    r_date_del_permis = row.ContainsKey("DATDELPE") && DateTime.TryParse(row["DATDELPE"]?.ToString(), out var dateDelPermi) ? dateDelPermi : null,
+
+                //    r_marque_vehi = row.ContainsKey("MARQVEHI") ? row["MARQVEHI"]?.ToString() : null,
+                //    r_type_vehi = row.ContainsKey("TYPEVEHI") ? row["TYPEVEHI"]?.ToString() : null,
+                //    r_type_moteur = row.ContainsKey("TYPEMOTE") ? row["TYPEMOTE"]?.ToString() : null,
+                //    r_num_moteur = row.ContainsKey("NUMEMOTE") ? row["NUMEMOTE"]?.ToString() : null,
+                //    r_nbre_place = row.ContainsKey("NOMBPLAC") && int.TryParse(row["NOMBPLAC"]?.ToString(), out var nbrePlace) ? nbrePlace : null,
+                //    r_date_mec = row.ContainsKey("DATE_MEC") && DateTime.TryParse(row["DATE_MEC"]?.ToString(), out var dateMec) ? dateMec : null,
+
+
+                //    r_code_cat_sp = row.ContainsKey("COCASOPR") ? row["COCASOPR"]?.ToString() : null,
+                //    r_code_zone_tp = row.ContainsKey("CODZONTR") ? row["CODZONTR"]?.ToString() : null,
+                //    r_code_zone = row.ContainsKey("CODEZONE") ? row["CODEZONE"]?.ToString() : null,
+
+
+                //    r_chassi_remorque = row.ContainsKey("CHASREMO") ? row["CHASREMO"]?.ToString() : null,
+                //    r_marque_remorque = row.ContainsKey("MARQREMO") ? row["MARQREMO"]?.ToString() : null,
+                //    r_type_remorque = row.ContainsKey("TYPEREMO") ? row["TYPEREMO"]?.ToString() : null,
+                //    r_mat_remorque = row.ContainsKey("MATRREMO") ? row["MATRREMO"]?.ToString() : null,
+                //    r_annee_remorque = row.ContainsKey("ANNEREMO") ? row["ANNEREMO"]?.ToString() : null,
+                //    r_chautire = row.ContainsKey("CHAUTIRE") ? row["CHAUTIRE"]?.ToString() : null,
+                //    r_NUMATTRE = row.ContainsKey("NUMATTRE") ? row["NUMATTRE"]?.ToString() : null,
+
+                //    r_code_assure = row.ContainsKey("CODEASSU") ? row["CODEASSU"]?.ToString() : null,
+                //    r_nom_assure = row.ContainsKey("nom_assure") ? row["nom_assure"]?.ToString() : null,
+                //    r_adresse_assure = row.ContainsKey("DATE_MEC") ? row["DATE_MEC"]?.ToString() : null,
+                //    r_sexe_assure = row.ContainsKey("SEXERISQ") ? row["SEXERISQ"]?.ToString() : null,
+                //    r_tel_assure = row.ContainsKey("tel_assure") ? row["tel_assure"]?.ToString() : null,
+                //    r_mail_assure = row.ContainsKey("adresse_mail_assure") ? row["adresse_mail_assure"]?.ToString() : null,
+                //    r_date_naiss_assure = row.ContainsKey("DATE_MEC") ? row["DATE_MEC"]?.ToString() : null,
+                //    r_genre_assure = row.ContainsKey("GENRASSU") ? row["GENRASSU"]?.ToString() : null,
+                //    r_code_profession = row.ContainsKey("CODEPROF") ? row["CODEPROF"]?.ToString() : null,
+                //    r_rccm = row.ContainsKey("numero_rccm") ? row["numero_rccm"]?.ToString() : "NA"
+
+                //}).ToList();
+
+                var lignes = new List<t_requete_edition_ligne>();
+
+                foreach (var row in rows)
                 {
-                    r_id_requete_edition_fk = req.r_id,
+                    var ligne = new t_requete_edition_ligne
+                    {
+                        r_id_requete_edition_fk = req.r_id,
 
-                    r_payload = JsonConvert.SerializeObject(row),
-                    r_code_int_ge = row.ContainsKey("CODINTGE") ? row["CODINTGE"]?.ToString() : null,
-                    r_code_risque = row.ContainsKey("CODERISQ") ? row["CODERISQ"]?.ToString() : null,
-                    r_cat_risque = row.ContainsKey("CATERISQ") ? row["CATERISQ"]?.ToString() : null,
-                    r_code_genre_auto = row.ContainsKey("CODGENAU") ? row["CODGENAU"]?.ToString() : null,
-                    r_date_entr = row.ContainsKey("DATEENTR") && DateTime.TryParse(row["DATEENTR"]?.ToString(), out var dateEntr) ? dateEntr : null,
-                    r_nature_risque = 'V'.ToString(),
-                    r_nature_document = 'J'.ToString(),
-                    r_code_branche = "40",
+                        r_payload = JsonConvert.SerializeObject(row),
+                        r_code_int_ge = row.ContainsKey("CODINTGE") ? row["CODINTGE"]?.ToString() : null,
+                        r_code_risque = row.ContainsKey("CODERISQ") ? row["CODERISQ"]?.ToString() : null,
+                        r_cat_risque = row.ContainsKey("CATERISQ") ? row["CATERISQ"]?.ToString() : null,
+                        r_code_genre_auto = row.ContainsKey("CODGENAU") ? row["CODGENAU"]?.ToString() : null,
 
+                        r_date_entr = row.ContainsKey("DATEENTR") &&   DateTime.TryParse(row["DATEENTR"]?.ToString(), out var dateEntr) ? dateEntr : null,
 
-                    r_numero_immatriculation = row.ContainsKey("numero_immatriculation") ? ReplaceString(row["numero_immatriculation"]?.ToString(), caracteres) : "NA",
-                    r_num_chassi = row.ContainsKey("NUMECHAS") ? row["NUMECHAS"]?.ToString() : null,
-                    r_poids_vehi = row.ContainsKey("POIDVEHI")&& decimal.TryParse(row["POIDVEHI"]?.ToString(), out var poidsVehi) ? poidsVehi: null,
-                    r_puis_vehi = row.ContainsKey("PUISVEHI") && decimal.TryParse(row["PUISVEHI"]?.ToString(), out var puisVehi) ? puisVehi : null,
-                    r_cylindre = row.ContainsKey("CYLIVEHI") && decimal.TryParse(row["CYLIVEHI"]?.ToString(), out var cylVehi) ? cylVehi : null,
-                    r_valeur_venale = row.ContainsKey("VALEVENA") && decimal.TryParse(row["VALEVENA"]?.ToString(), out var valeurVenale) ? valeurVenale : null,
-                    r_valeur_neuf = row.ContainsKey("VALENEUF") && decimal.TryParse(row["VALENEUF"]?.ToString(), out var valeurNeuve) ? valeurNeuve : null,
-                    r_code_usage = row.ContainsKey("CODUSAAU") ? row["CODUSAAU"]?.ToString() : null,
+                        r_nature_risque = "V",
+                        r_nature_document = "J",
+                        r_code_branche = "40",
 
-                    r_type_permis = row.ContainsKey("CODTYPPE") ? row["CODTYPPE"]?.ToString() : null,
-                    r_num_permis = row.ContainsKey("NUMEPERM") ? row["NUMEPERM"]?.ToString() : null,
-                    r_lieu_permis = row.ContainsKey("LIEUPERM") ? row["LIEUPERM"]?.ToString() : null,
-                    r_date_del_permis = row.ContainsKey("DATDELPE") && DateTime.TryParse(row["DATDELPE"]?.ToString(), out var dateDelPermi) ? dateDelPermi : null,
+                        r_numero_immatriculation = row.ContainsKey("numero_immatriculation") ? ReplaceString(row["numero_immatriculation"]?.ToString(), caracteres) : "NA",
+                        r_num_chassi = row.ContainsKey("NUMECHAS") ? row["NUMECHAS"]?.ToString() : null,
+                        r_poids_vehi = row.ContainsKey("POIDVEHI") && decimal.TryParse(row["POIDVEHI"]?.ToString(), out var poidsVehi) ? poidsVehi : null,
+                        r_puis_vehi = row.ContainsKey("PUISVEHI") && decimal.TryParse(row["PUISVEHI"]?.ToString(), out var puisVehi) ? puisVehi : null,
+                        r_cylindre = row.ContainsKey("CYLIVEHI") && decimal.TryParse(row["CYLIVEHI"]?.ToString(), out var cylVehi) ? cylVehi : null,
+                        r_valeur_venale = row.ContainsKey("VALEVENA") && decimal.TryParse(row["VALEVENA"]?.ToString(), out var valeurVenale) ? valeurVenale : null,
+                        r_valeur_neuf = row.ContainsKey("VALENEUF") && decimal.TryParse(row["VALENEUF"]?.ToString(), out var valeurNeuve) ? valeurNeuve : null,
+                        r_code_usage = row.ContainsKey("CODUSAAU") ? row["CODUSAAU"]?.ToString() : null,
+                        r_type_permis = row.ContainsKey("CODTYPPE") ? row["CODTYPPE"]?.ToString() : null,
+                        r_num_permis = row.ContainsKey("NUMEPERM") ? row["NUMEPERM"]?.ToString() : null,
+                        r_lieu_permis = row.ContainsKey("LIEUPERM") ? row["LIEUPERM"]?.ToString() : null,
+                        r_date_del_permis = row.ContainsKey("DATDELPE") && DateTime.TryParse(row["DATDELPE"]?.ToString(), out var dateDelPermi) ? dateDelPermi : null,
 
-                    r_marque_vehi = row.ContainsKey("MARQVEHI") ? row["MARQVEHI"]?.ToString() : null,
-                    r_type_vehi = row.ContainsKey("TYPEVEHI") ? row["TYPEVEHI"]?.ToString() : null,
-                    r_type_moteur = row.ContainsKey("TYPEMOTE") ? row["TYPEMOTE"]?.ToString() : null,
-                    r_num_moteur = row.ContainsKey("NUMEMOTE") ? row["NUMEMOTE"]?.ToString() : null,
-                    r_nbre_place = row.ContainsKey("NOMBPLAC") && int.TryParse(row["NOMBPLAC"]?.ToString(), out var nbrePlace) ? nbrePlace: null,
-                    r_date_mec = row.ContainsKey("DATE_MEC") && DateTime.TryParse(row["DATE_MEC"]?.ToString(), out var dateMec) ? dateMec : null,
+                        r_marque_vehi = row.ContainsKey("MARQVEHI") ? row["MARQVEHI"]?.ToString() : null,
+                        r_type_vehi = row.ContainsKey("TYPEVEHI") ? row["TYPEVEHI"]?.ToString() : null,
+                        r_type_moteur = row.ContainsKey("TYPEMOTE") ? row["TYPEMOTE"]?.ToString() : null,
+                        r_num_moteur = row.ContainsKey("NUMEMOTE") ? row["NUMEMOTE"]?.ToString() : null,
 
-                  
-                    r_code_cat_sp = row.ContainsKey("COCASOPR") ? row["COCASOPR"]?.ToString() : null,
-                    r_code_zone_tp = row.ContainsKey("CODZONTR") ? row["CODZONTR"]?.ToString() : null,
-                    r_code_zone = row.ContainsKey("CODEZONE") ? row["CODEZONE"]?.ToString() : null,
-                  
+                        r_nbre_place = row.ContainsKey("NOMBPLAC") && int.TryParse(row["NOMBPLAC"]?.ToString(), out var nbrePlace) ? nbrePlace : null,
 
-                    r_chassi_remorque = row.ContainsKey("CHASREMO") ? row["CHASREMO"]?.ToString() : null,
-                    r_marque_remorque = row.ContainsKey("MARQREMO") ? row["MARQREMO"]?.ToString() : null,
-                    r_type_remorque = row.ContainsKey("TYPEREMO") ? row["TYPEREMO"]?.ToString() : null,
-                    r_mat_remorque = row.ContainsKey("MATRREMO") ? row["MATRREMO"]?.ToString() : null,
-                    r_annee_remorque = row.ContainsKey("ANNEREMO") ? row["ANNEREMO"]?.ToString() : null,
-                    r_chautire = row.ContainsKey("CHAUTIRE") ? row["CHAUTIRE"]?.ToString() : null,
-                    r_NUMATTRE = row.ContainsKey("NUMATTRE") ? row["NUMATTRE"]?.ToString() : null,
+                        r_date_mec = row.ContainsKey("DATE_MEC") && DateTime.TryParse(row["DATE_MEC"]?.ToString(), out var dateMec) ? dateMec : null,
 
-                    r_code_assure = row.ContainsKey("CODEASSU") ? row["CODEASSU"]?.ToString() : null,
-                    r_nom_assure = row.ContainsKey("nom_assure") ? row["nom_assure"]?.ToString() : null,
-                    r_adresse_assure = row.ContainsKey("DATE_MEC") ? row["DATE_MEC"]?.ToString() : null,
-                    r_sexe_assure = row.ContainsKey("SEXERISQ") ? row["SEXERISQ"]?.ToString() : null,
-                    r_tel_assure = row.ContainsKey("tel_assure") ? row["tel_assure"]?.ToString() : null,
-                    r_mail_assure = row.ContainsKey("adresse_mail_assure") ? row["adresse_mail_assure"]?.ToString() : null,
-                    r_date_naiss_assure = row.ContainsKey("DATE_MEC") ? row["DATE_MEC"]?.ToString() : null,
-                    r_genre_assure = row.ContainsKey("GENRASSU") ? row["GENRASSU"]?.ToString() : null,
-                    r_code_profession = row.ContainsKey("CODEPROF") ? row["CODEPROF"]?.ToString() : null,
-                    r_rccm = row.ContainsKey("numero_rccm") ? row["numero_rccm"]?.ToString() : "NA"
-        
-                }).ToList();
+                        r_code_cat_sp = row.ContainsKey("COCASOPR") ? row["COCASOPR"]?.ToString() : null,
+                        r_code_zone_tp = row.ContainsKey("CODZONTR") ? row["CODZONTR"]?.ToString() : null,
+                        r_code_zone = row.ContainsKey("CODEZONE") ? row["CODEZONE"]?.ToString() : null,
 
+                        r_chassi_remorque = row.ContainsKey("CHASREMO") ? row["CHASREMO"]?.ToString() : null,
+                        r_marque_remorque = row.ContainsKey("MARQREMO") ? row["MARQREMO"]?.ToString() : null,
+                        r_type_remorque = row.ContainsKey("TYPEREMO") ? row["TYPEREMO"]?.ToString() : null,
+                        r_mat_remorque = row.ContainsKey("MATRREMO") ? row["MATRREMO"]?.ToString() : null,
+                        r_annee_remorque = row.ContainsKey("ANNEREMO") ? row["ANNEREMO"]?.ToString() : null,
+                        r_chautire = row.ContainsKey("CHAUTIRE") ? row["CHAUTIRE"]?.ToString() : null,
+                        r_NUMATTRE = row.ContainsKey("NUMATTRE") ? row["NUMATTRE"]?.ToString() : null,
 
+                        r_code_assure = row.ContainsKey("CODEASSU") ? row["CODEASSU"]?.ToString() : null,
+                        r_nom_assure = row.ContainsKey("nom_assure") ? row["nom_assure"]?.ToString() : null,
+                        r_adresse_assure = row.ContainsKey("DATE_MEC") ? row["DATE_MEC"]?.ToString() : null,
+                        r_sexe_assure = row.ContainsKey("SEXERISQ") ? row["SEXERISQ"]?.ToString() : null,
+                        r_tel_assure = row.ContainsKey("tel_assure") ? row["tel_assure"]?.ToString() : null,
+                        r_mail_assure = row.ContainsKey("adresse_mail_assure") ? row["adresse_mail_assure"]?.ToString() : null,
+                        r_date_naiss_assure = row.ContainsKey("DATE_MEC") ? row["DATE_MEC"]?.ToString() : null,
+                        r_genre_assure = row.ContainsKey("GENRASSU") ? row["GENRASSU"]?.ToString() : null,
+                        r_code_profession = row.ContainsKey("CODEPROF") ? row["CODEPROF"]?.ToString() : null,
+                        r_rccm = row.ContainsKey("numero_rccm") ? row["numero_rccm"]?.ToString() : "NA"
+                    };
+
+                    // 1. Ajouter le véhicule principal
+                    lignes.Add(ligne);
+
+                    // 2. Vérifier si une remorque existe
+                    var matrRemo = row.ContainsKey("MATRREMO") ? row["MATRREMO"]?.ToString()?.Trim() : null;
+
+                    if (!string.IsNullOrWhiteSpace(matrRemo))
+                    {
+                        // 3. Créer une deuxième ligne pour la remorque
+                        var ligneRemorque = new t_requete_edition_ligne
+                        {
+                            r_id_requete_edition_fk = req.r_id,
+
+                            r_payload = JsonConvert.SerializeObject(row),
+
+                            r_code_int_ge = ligne.r_code_int_ge,
+                            r_code_risque = ligne.r_code_risque,
+                            r_cat_risque = ligne.r_cat_risque,
+                            r_code_genre_auto = row.ContainsKey("CODGENAUREMO") ? row["CODGENAUREMO"]?.ToString() : null,
+
+                            r_date_entr = ligne.r_date_entr,
+
+                            r_nature_risque = "R",
+                            r_nature_document = ligne.r_nature_document,
+                            r_code_branche = ligne.r_code_branche,
+
+                            // Immatriculation de la remorque
+                            r_numero_immatriculation = matrRemo,
+
+                            // Informations techniques de la remorque
+                            r_num_chassi = ligne.r_chassi_remorque,
+                            r_marque_vehi = ligne.r_marque_remorque,
+                            r_type_vehi = ligne.r_type_remorque,
+
+                            r_chassi_remorque = ligne.r_chassi_remorque,
+                            r_marque_remorque = ligne.r_marque_remorque,
+                            r_type_remorque = ligne.r_type_remorque,
+                            r_mat_remorque = ligne.r_mat_remorque,
+                            r_annee_remorque = ligne.r_annee_remorque,
+                            r_chautire = ligne.r_chautire,
+                            r_NUMATTRE = ligne.r_NUMATTRE,
+
+                            // Informations communes
+                            r_code_assure = ligne.r_code_assure,
+                            r_nom_assure = ligne.r_nom_assure,
+                            r_adresse_assure = ligne.r_adresse_assure,
+                            r_sexe_assure = ligne.r_sexe_assure,
+                            r_tel_assure = ligne.r_tel_assure,
+                            r_mail_assure = ligne.r_mail_assure,
+                            r_date_naiss_assure = ligne.r_date_naiss_assure,
+                            r_genre_assure = ligne.r_genre_assure,
+                            r_code_profession = ligne.r_code_profession,
+                            r_rccm = ligne.r_rccm,
+
+                            r_code_cat_sp = ligne.r_code_cat_sp,
+                            r_code_zone_tp = ligne.r_code_zone_tp,
+                            r_code_zone = ligne.r_code_zone,
+
+                            r_type_permis = ligne.r_type_permis,
+                            r_num_permis = ligne.r_num_permis,
+                            r_lieu_permis = ligne.r_lieu_permis,
+                            r_date_del_permis = ligne.r_date_del_permis,
+
+                            r_code_usage = ligne.r_code_usage,
+                            r_type_moteur = ligne.r_type_moteur,
+                            r_num_moteur = ligne.r_num_moteur,
+                            r_nbre_place = 1,
+                            r_date_mec = row.ContainsKey("ANNEREMO") && DateTime.TryParse(row["ANNEREMO"]?.ToString(), out var dateMecRemorque) ? dateMecRemorque : null,
+
+                            r_poids_vehi = row.ContainsKey("CHAUTIRE") && decimal.TryParse(row["CHAUTIRE"]?.ToString(), out var chargeUtilieRemorque) ? chargeUtilieRemorque : null,
+
+                            r_puis_vehi = ligne.r_puis_vehi,
+                            r_cylindre = ligne.r_cylindre,
+                            r_valeur_venale = ligne.r_valeur_venale,
+                            r_valeur_neuf = ligne.r_valeur_neuf,
+                          
+
+                        };
+
+                        lignes.Add(ligneRemorque);
+                    }
+                }
 
                 //  Enregistrer les lignes associées à la requête
                 _dbContext.t_requete_edition_ligne.AddRange(lignes);
@@ -4056,7 +4422,7 @@ WHERE
             }
         }
 
-      
+
 
         [Authorize]
         [HttpGet("souscriptions/{requestId}/lien")]
@@ -4601,7 +4967,7 @@ WHERE
 
                 var baseQuery = _dbContext.t_requete_edition.AsQueryable();
 
-               
+
                 // Filtre par code intermédiaire si fourni
                 if (!string.IsNullOrWhiteSpace(codeIntermediaire))
                 {
@@ -4630,7 +4996,7 @@ WHERE
             catch (Exception ex)
             {
                 _logger.LogError(ex, descRoute);
-                return StatusCode(500, GeneraleRetour.BuildProblemResponse500( instance: HttpContext.Request.Path, detail: ex.Message));
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path, detail: ex.Message));
             }
         }
 
@@ -4665,6 +5031,22 @@ SELECT
           AND md.NOM_TABL = 'GENRE_AUTO'
           AND md.CODESOUR = vr.CODGENAU
     ), '') AS ""genre_vehicule"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'GENRE_AUTO'
+          AND md.CODESOUR = 'RM'
+    ), '') AS ""genre_vehicule_remo"",
+
+       NVL((
+        SELECT MAX(md.CODEDEST) FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100 AND md.NOM_TABL = 'TYPE_VEHICULE'
+          AND md.CODESOUR = 'RM'
+    ), '') AS ""type_vehicule_remo"",
+
+
 
     NVL((
         SELECT MAX(md.CODEDEST)
@@ -4742,7 +5124,7 @@ AND  vr.CODEINTE = :codeIntermediaire
                 // 5. EXECUTION DE LA REQUETE ORACLE
                 // =====================================================
 
-                var rows = await _oracleService.ExecuteQueryAsync(reqSql, parameters );
+                var rows = await _oracleService.ExecuteQueryAsync(reqSql, parameters);
 
 
                 if (rows == null || !rows.Any())
@@ -4798,7 +5180,7 @@ AND  vr.CODEINTE = :codeIntermediaire
                     for (int col = 1; col <= headers.Length; col++)
                     {
                         var cell = worksheet.Cell(1, col);
-                      
+
                         cell.Value = headers[col - 1];
                         cell.Style.Font.Bold = true;
                         cell.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.LightGray;
@@ -5058,7 +5440,7 @@ AND  vr.CODEINTE = :codeIntermediaire
             {
                 _logger.LogError(ex, "Erreur lors de la création du modèle de véhicule");
                 return StatusCode(500, GeneraleRetour.BuildProblemResponse500(
-                    instance: HttpContext.Request.Path, 
+                    instance: HttpContext.Request.Path,
                     detail: $"Erreur lors de la création du fichier : {ex.Message}"));
             }
         }
@@ -5098,15 +5480,15 @@ AND  vr.CODEINTE = :codeIntermediaire
                 _logger.LogInformation($"Téléchargement du fichier : {fileName}");
 
                 var stream = System.IO.File.OpenRead(filePath);
-                return File(stream, 
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 
+                return File(stream,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     fileName);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Erreur lors du téléchargement du fichier : {fileName}");
                 return StatusCode(500, GeneraleRetour.BuildProblemResponse500(
-                    instance: HttpContext.Request.Path, 
+                    instance: HttpContext.Request.Path,
                     detail: $"Erreur lors du téléchargement : {ex.Message}"));
             }
         }

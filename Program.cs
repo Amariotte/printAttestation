@@ -174,7 +174,7 @@ namespace ask
             builder.Services.AddHostedService<GetStatutBackgroundService>();
             builder.Services.AddHostedService<GetAttestationBackgroundService>();
             builder.Services.AddHostedService<DistributionAttestationsWorkerService>();
-            builder.Services.AddHostedService<InsertAttestationsRisquesWorkerService>();
+          //  builder.Services.AddHostedService<InsertAttestationsRisquesWorkerService>();
 
             Log.Logger = new LoggerConfiguration()
                 .ReadFrom.Configuration(builder.Configuration)

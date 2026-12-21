@@ -24,11 +24,17 @@ namespace print_attestation.Interface
        
 
         Task<List<DemandeSuiviDto>> GetDemandesASuivreAsync();
-        Task EnregistrerAttestationsAsync(string requestId);
+        Task DistribuerLesAttestationsAsync(string requestId);
+
+
+
 
 
         Task MettreAJourEtapeAttestation(string requestId, ETAPE_ATTESTATIONS etapeAttestation, string listeAttestationsJson);
         // Mise à jour du statut et de la réponse PPGateway.
+       
+        
+        
         Task MettreAJourStatutRequeteAsync(string requestId, string statut, string reponseJson);
 
         // Enregistrement de la réponse des attestations.

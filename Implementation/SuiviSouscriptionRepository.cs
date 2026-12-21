@@ -1,9 +1,8 @@
 ﻿
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using OracleApi.Services;
-using Org.BouncyCastle.Ocsp;
-using Org.BouncyCastle.Tls;
 using print_attestation.ContextDb;
 using print_attestation.Dtos.AsaciDto.Response;
 using print_attestation.Enum;
@@ -28,38 +27,79 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
     /// tant que leurs attestations ne sont pas enregistrées.
     /// </summary>
     /// 
+
+
+
     public async Task InsertAttestationsRisques()
     {
 
 
         var rqLines = await _context.t_requete_edition_ligne
-            .AsNoTracking()
             .Include(x => x.r_requete_edition)
-            .Where(x => x.r_atd_en_attente_synchro == true)
+            .Where(x => x.r_atd_en_attente_synchro == true && x.r_requete_edition != null)
             .ToListAsync();
 
 
         foreach (var d in rqLines)
         {
 
+            var now = DateTime.Now;
+            var numepoli = !string.IsNullOrEmpty(d.r_requete_edition.r_num_police) ? (object)long.Parse(d.r_requete_edition.r_num_police) : DBNull.Value;
+            var numeaven = !string.IsNullOrEmpty(d.r_requete_edition.r_num_avenant) ? (object)long.Parse(d.r_requete_edition.r_num_avenant) : 0;
+            var codeIntermediare = !string.IsNullOrEmpty(d.r_requete_edition.r_code_intermediaire) ? (object)long.Parse(d.r_requete_edition.r_code_intermediaire) : DBNull.Value; ;
 
-
-            // Insérer dans Oracle ATTESTATION_RISQUE après mise à jour du lien
+            // Insérer dans Oracle ATTESTATION_RISQUE après mise à jour du lien.
+            // Une ligne déjà présente est considérée comme synchronisée.
+            var rowsAffected = 0;
+            var dejaPresente = false;
             try
             {
+                var checkQuery = @"SELECT COUNT(1) as COUNT_ROW FROM ATTESTATION_RISQUE WHERE CODEINTE = :CODEINTE  AND NUMEPOLI = :NUMEPOLI  AND NUMEAVEN = :NUMEAVEN AND CODERISQ = :CODERISQ AND NATURISQ = :NATURISQ AND STATDEMA = :STATDEMA";
 
-                var insertQuery = @"
-                        INSERT INTO ORASSADM.ATTESTATION_RISQUE
+                var parameterscheckQuery = new Dictionary<string, object>
+                {
+                    { ":CODEINTE", codeIntermediare },
+                    { ":NUMEPOLI", numepoli },
+                    { ":NUMEAVEN", numeaven },
+                    { ":CODERISQ", d.r_code_risque },
+                    { ":NATURISQ", d.r_nature_risque },
+                    { ":STATDEMA", "0" }
+                };
+
+
+                var checkRows = await _oracleService.ExecuteQueryAsync(checkQuery, parameterscheckQuery);
+
+                if (checkRows == null || !checkRows.Any())
+                {
+                    throw new InvalidOperationException(
+                        $"La vérification d'existence Oracle n'a retourné aucun résultat pour la ligne {d.r_id}.");
+                }
+
+                var checkRow = checkRows.First();
+                var countValue = checkRow.TryGetValue("COUNT_ROW", out var rawCount) ? rawCount : null;
+                var count = countValue == null || countValue == DBNull.Value
+                    ? 0
+                    : Convert.ToInt32(countValue);
+
+                dejaPresente = count > 0;
+
+                if (!dejaPresente)
+                {
+
+                    // DATENAIS A JOURTER
+
+                    var insertQuery = @"
+                        INSERT INTO ATTESTATION_RISQUE
                         (
                             CODEINTE, NUMEPOLI, NUMEAVEN, CODERISQ, DATEFFAT, DATECHAT,
                             INTATTLO, NATURISQ, CODTYPDO, CODEBRAN, CATERISQ, CODVILAT, CODGENAU,
                             MARQVEHI, TYPEVEHI, NUMEIMMA, NUMECHAS, PUISVEHI, CODEASSU, PROPATTE, ADREATTE,
                             CODEPROF, NATUDOCU, CREE_PAR, CREE__LE, IMPRATTE,
                             ATT_A_IM, IDENPARA, NATUATTE, MARQREMO, TYPEREMO,
-                            NUMATTRE, CHASREMO, LIBERISQ, SEXERISQ, DATENAIS, CODTYPPE, NUMEPERM, DATDELPE,
+                            NUMATTRE, CHASREMO, LIBERISQ, SEXERISQ, CODTYPPE, NUMEPERM, DATDELPE,
                             LIEUPERM, TYPEMOTE, NUMEMOTE, POIDVEHI, CYLIVEHI, NOMBPLAC, DATEENTR,
                             ADRERISQ, CODEVILL, MATIINFL, FLGATTPR,
-                            CODUSAAU, CODCATDO, CODE_EDI, CODINTGE, DATESOUS, IDENATTE, NUMEBORD, CODEZONE,
+                            CODUSAAU, CODCATDO, CODE_EDI, CODINTGE, DATESOUS, NUMEBORD, CODEZONE,
                             DATE_MEC, VALEVENA, VALENEUF, LIBPROAT, GENASSAT, MAILATTE, TELEATTE, COCASOPR,
                             CODZONTR, BOIPOSAT, NOM_UTIL, STATDEMA, NUMATTDI, LIEN_PDF, LIEN_IMG, LIEN__QR,
                             CODEOPER, REGICOMM, MATRREMO, ANNEREMO, CHAUTIRE
@@ -71,23 +111,17 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
                             :MARQVEHI, :TYPEVEHI, :NUMEIMMA, :NUMECHAS, :PUISVEHI, :CODEASSU, :PROPATTE, :ADREATTE,
                             :CODEPROF, :NATUDOCU, :CREE_PAR, :CREE__LE, :IMPRATTE,
                             :ATT_A_IM, :IDENPARA, :NATUATTE, :MARQREMO, :TYPEREMO,
-                            :NUMATTRE, :CHASREMO, :LIBERISQ, :SEXERISQ, :DATENAIS, :CODTYPPE, :NUMEPERM, :DATDELPE,
+                            :NUMATTRE, :CHASREMO, :LIBERISQ, :SEXERISQ, :CODTYPPE, :NUMEPERM, :DATDELPE,
                             :LIEUPERM, :TYPEMOTE, :NUMEMOTE, :POIDVEHI, :CYLIVEHI, :NOMBPLAC, :DATEENTR,
                             :ADRERISQ, :CODEVILL, :MATIINFL, :FLGATTPR,
-                            :CODUSAAU, :CODCATDO, :CODE_EDI, :CODINTGE, :DATESOUS, :IDENATTE, :NUMEBORD, :CODEZONE,
+                            :CODUSAAU, :CODCATDO, :CODE_EDI, :CODINTGE, :DATESOUS, :NUMEBORD, :CODEZONE,
                             :DATE_MEC, :VALEVENA, :VALENEUF, :LIBPROAT, :GENASSAT, :MAILATTE, :TELEATTE, :COCASOPR,
                             :CODZONTR, :BOIPOSAT, :NOM_UTIL, :STATDEMA, :NUMATTDI, :LIEN_PDF, :LIEN_IMG, :LIEN__QR,
                             :CODEOPER, :REGICOMM, :MATRREMO, :ANNEREMO, :CHAUTIRE
                         )";
 
 
-
-                var now = DateTime.Now;
-                var numepoli = !string.IsNullOrEmpty(d.r_requete_edition.r_num_police) ? (object)long.Parse(d.r_requete_edition.r_num_police) : DBNull.Value;
-                var numeaven = !string.IsNullOrEmpty(d.r_requete_edition.r_num_avenant) ? (object)long.Parse(d.r_requete_edition.r_num_avenant) : 0;
-                var codeIntermediare = !string.IsNullOrEmpty(d.r_requete_edition.r_code_intermediaire) ? (object)long.Parse(d.r_requete_edition.r_code_intermediaire) : DBNull.Value; ;
-
-                var parameters = new Dictionary<string, object>
+                    var parameters = new Dictionary<string, object>
                     {
                           // Gestion de l'impression
                         { "IMPRATTE", "G" },
@@ -116,9 +150,9 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
                          { "NUMATTDI", $"{d.r_id}_{d.r_id}" },
 
                         // Dates
-                        { "DATEFFAT", d.r_requete_edition.r_date_effet },
-                        { "DATECHAT", d.r_requete_edition.r_date_echeance },
-                        { "DATESOUS", d.r_requete_edition.r_date_souscription },
+                        { "DATEFFAT", d.r_requete_edition.r_date_effet ?? (object)DBNull.Value },
+                        { "DATECHAT", d.r_requete_edition.r_date_echeance ??(object) DBNull.Value },
+                        { "DATESOUS", d.r_requete_edition.r_date_souscription ?? (object)DBNull.Value},
                         { "CREE__LE", now },
 
                       
@@ -135,13 +169,13 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
                         // Véhicule
                         { "MARQVEHI", d.r_marque_vehi },
                         { "TYPEVEHI", d.r_type_vehi },
-                        { "NUMEIMMA", d.r_num_attestation ?? (object)DBNull.Value },
+                        { "NUMEIMMA", d.r_numero_immatriculation ?? (object)DBNull.Value },
                         { "NUMECHAS", d.r_num_chassi  },
                         { "PUISVEHI", d.r_puis_vehi  },
                         { "POIDVEHI", d.r_poids_vehi },
                         { "CYLIVEHI", d.r_cylindre },
                         { "NOMBPLAC", d.r_nbre_place },
-                        { "DATEENTR", d.r_date_entr },
+                        { "DATEENTR", d.r_date_entr  ?? (object)DBNull.Value},
 
                         // Remorque
                         { "MARQREMO", d.r_marque_remorque },
@@ -162,12 +196,12 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
                         { "CODEVILL", d.r_code_ville},
                         { "LIBERISQ", d.r_lib_assure },
                         { "SEXERISQ", d.r_sexe_assure },
-                        { "DATENAIS", d.r_date_naiss_assure},
+                      //  { "DATENAIS", d.r_date_naiss_assure},
 
                         // Permis de conduire
                         { "CODTYPPE",  d.r_type_permis },
                         { "NUMEPERM", d.r_num_permis },
-                        { "DATDELPE", d.r_date_del_permis },
+                        { "DATDELPE", d.r_date_del_permis ?? (object)DBNull.Value},
                         { "LIEUPERM", d.r_lieu_permis },
 
                         // Moteur
@@ -205,8 +239,8 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
                         { "NUMATTRE", d.r_NUMATTRE },
 
                         // Utilisateur et modification
-                        { "CREE_PAR", "APPLICATION" },
-                        { "NOM_UTIL", "APPLICATION" },
+                        { "CREE_PAR", "APPLICATION SRADA" },
+                        { "NOM_UTIL", "APPLICATION SRADA" },
 
                         // Liens de ressources
                         { "LIEN_PDF", d.r_lien_attestation ?? (object)DBNull.Value },
@@ -218,17 +252,36 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
 
                     };
 
-                int rowsAffected = 0;
-                //   int rowsAffected = await _oracleService.ExecuteNonQueryAsync(insertQuery, parameters);
+                    // Verifier si la ligne existe deja
+                    rowsAffected = await _oracleService.ExecuteNonQueryAsync(insertQuery, parameters);
 
+                    if (rowsAffected <= 0)
+                    {
+                        _logger.LogWarning(
+                            "Oracle n'a confirmé aucune insertion pour la ligne {LineId} / attestation {Attestation}.",
+                            d.r_id, d.r_num_attestation);
+                        continue;
+                    }
+                }
 
+                // Cas insertion réussie OU attestation déjà existante dans Oracle.
+                // L'entité est suivie par EF Core : pas besoin de Update(d).
                 d.r_atd_en_attente_synchro = false;
                 d.r_atd_synchronise = true;
-                _context.t_requete_edition_ligne.Update(d);
-
                 await _context.SaveChangesAsync();
 
-                _logger.LogInformation("Attestation insérée dans Oracle : {LicencePlate}. Lignes affectées: {Count}", d.r_num_attestation, rowsAffected);
+                if (dejaPresente)
+                {
+                    _logger.LogInformation(
+                        "Attestation déjà présente dans Oracle ; ligne locale marquée synchronisée. Ligne {LineId}, attestation {Attestation}.",
+                        d.r_id, d.r_num_attestation);
+                }
+                else
+                {
+                    _logger.LogInformation(
+                        "Attestation insérée dans Oracle : {LicencePlate}. Lignes affectées: {Count}",
+                        d.r_num_attestation, rowsAffected);
+                }
             }
             catch (Exception ex)
             {
@@ -239,6 +292,9 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
         }
 
     }
+
+
+
 
     public async Task<List<string>> GetDemandesARecupererAttestationAsync()
     {
@@ -255,7 +311,10 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
     }
 
 
-    public async Task<List<string>> GetDemandesADistribuerAttestationAsync()
+    public async Task<List<string>>
+
+
+        GetDemandesADistribuerAttestationAsync()
     {
         return await _context.t_requete_edition
             .AsNoTracking()
@@ -304,7 +363,7 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
     }
 
 
-   
+
     public async Task MettreAJourStatutRequeteAsync(string requestId, string statut, string reponseJson)
     {
         var demande = await _context.t_requete_edition.FirstOrDefaultAsync(x => x.r_requete_id == requestId);
@@ -357,8 +416,8 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
         await _context.SaveChangesAsync();
     }
 
-    
-    public async Task EnregistrerAttestationsAsync(string requestId)
+
+    public async Task DistribuerLesAttestationsAsync(string requestId)
     {
         var demande = await _context.t_requete_edition.FirstOrDefaultAsync(x => x.r_requete_id == requestId);
 
@@ -368,33 +427,40 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
             return;
         }
 
+        var json = JsonConvert.DeserializeObject<VerificationAttestationResponse>(demande?.r_response_attestations_json);
 
-        List<CertificateInfo> certificates = JsonConvert.DeserializeObject<List<CertificateInfo>>(demande.r_response_attestations_json ?? "[]") ?? new List<CertificateInfo>();
-
-        foreach (var certificate in certificates)
+        if (json.available == true)
         {
-            var d = await _context.t_requete_edition_ligne
-         .FirstOrDefaultAsync(r => r.r_id_requete_edition_fk == demande.r_id && r.r_numero_immatriculation == certificate.licence_plate);
 
-            if (!(d == null))
+            foreach (var certificate in json.certificates)
             {
-                d.r_lien_attestation = certificate.download_link;
-                d.r_num_attestation = certificate.reference;
-                d.r_atd_en_attente_synchro = true;
-                d.r_atd_synchronise = false;
-                _context.t_requete_edition_ligne.Update(d);
+                var d = await _context.t_requete_edition_ligne
+             .FirstOrDefaultAsync(r => r.r_id_requete_edition_fk == demande.r_id && r.r_numero_immatriculation == certificate.licence_plate);
+
+                if (!(d == null))
+                {
+                    d.r_lien_attestation = certificate.download_link;
+                    d.r_num_attestation = certificate.reference;
+                    d.r_atd_en_attente_synchro = true;
+                    d.r_atd_synchronise = false;
+                    _context.t_requete_edition_ligne.Update(d);
+                }
+                ;
+
+                _logger.LogInformation("Attestation insérée dans requete_edition_ligne : {LicencePlate}. Lignes affectées: {Count}", certificate.licence_plate);
             }
-            ;
 
-            _logger.LogInformation("Attestation insérée dans requete_edition_ligne : {LicencePlate}. Lignes affectées: {Count}", certificate.licence_plate);
+
+            demande.r_etape_attestations = ETAPE_ATTESTATIONS.ETAPE_ATTESTATIONS_DISTRIBUES;
+            _context.t_requete_edition.Update(demande);
+
+            await _context.SaveChangesAsync();
+
+
+            _logger.LogInformation("Attestations enregistrées pour {RequestId}", requestId);
         }
-
-        await _context.SaveChangesAsync();
-
-        _logger.LogInformation("Attestations enregistrées pour {RequestId}", requestId);
     }
 
- 
 }
 
 
