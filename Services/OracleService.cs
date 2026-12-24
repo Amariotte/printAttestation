@@ -126,13 +126,14 @@ namespace OracleApi.Services
                 await connection.OpenAsync();
 
                 using var command = new OracleCommand(SanitizeQuery(query), connection);
+                command.BindByName = true;
                 command.CommandTimeout = CommandTimeoutSeconds;
 
                 if (parameters != null)
                 {
                     foreach (var param in parameters)
                     {
-                        command.Parameters.Add(new OracleParameter(param.Key, param.Value));
+                        command.Parameters.Add(new OracleParameter(param.Key, param.Value ?? DBNull.Value));
                     }
                 }
 

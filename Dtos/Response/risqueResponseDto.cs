@@ -38,6 +38,7 @@ namespace print_attestation.Dtos.Response
         public string? montantCarteBrune { get; set; }
         public string? montantPrimeTtc { get; set; }
         public string? fga { get; set; }
+        public bool? isRemorque { get; set; }
 
 
     }

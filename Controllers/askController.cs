@@ -4,7 +4,6 @@ using System.Net;
 using AutoMapper;
 using AutoMapper.QueryableExtensions;
 using ClosedXML.Excel;
-using DocumentFormat.OpenXml.Spreadsheet;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -84,6 +83,7 @@ namespace print_attestation.Controllers
 
 
         }
+
 
 
 
@@ -2726,6 +2726,13 @@ SELECT
 
     NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
 
+       vr.MARQREMO,
+  vr.TYPEREMO ,
+  vr.CHASREMO ,
+  vr.ANNEREMO ,
+  vr.MATRREMO ,
+  vr.CHAUTIRE ,
+
  
 
     NVL((
@@ -2858,6 +2865,20 @@ SELECT
         END
     ), 0) AS ""montant_taxes"",
 
+
+
+   NVL((
+        SELECT MAX(md.CODEDEST) FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100 AND md.NOM_TABL = 'TYPE_VEHICULE'
+          AND md.CODESOUR = 'RM'
+    ), '') AS ""type_vehicule_remo"",
+
+'RM' AS ""CODGENAUREMO"",
+
+
+
+    
+
     NVL((
         SELECT TO_CHAR(ROUND(NVL(SUM(
             CASE
@@ -2986,6 +3007,7 @@ WHERE vr.CODEINTE = :codeInte
                 // Mapping DTO
 
                 var listeVehicules = new List<risqueResponseDto>();
+                var caracteres = _param_app_settings.immatriculation.charactersToReplace ?? [];
 
                 if (risques != null && risques.Any())
                 {
@@ -2994,15 +3016,17 @@ WHERE vr.CODEINTE = :codeInte
                         string? GetText(string column)
                         {
                             var value = riskRow[column];
-
-                            return value == null || value == DBNull.Value
-                                ? null
-                                : Convert.ToString(value);
+                            return value == null || value == DBNull.Value ? null : Convert.ToString(value);
                         }
 
 
-                        listeVehicules.Add(new risqueResponseDto
+                        var matriculeRemorque = riskRow.ContainsKey("MATRREMO") ? ReplaceString(riskRow["MATRREMO"]?.ToString(), caracteres)?.Trim() : null;
+
+
+
+                        var ligneVehicule = new risqueResponseDto
                         {
+
                             nomAssure = GetText("nom_assure"),
                             cylindree = GetText("cylindree"),
                             puissanceFiscale = GetText("puissance_fiscale"),
@@ -3035,10 +3059,67 @@ WHERE vr.CODEINTE = :codeInte
                             montantTaxes = GetText("montant_taxes"),
                             montantCarteBrune = GetText("montant_carte_brune"),
                             montantPrimeTtc = GetText("montant_prime_ttc"),
-                            fga = GetText("fga")
-                        });
+                            fga = GetText("fga"),
+                            isRemorque = false
+                        };
+
+
+                        // Ajouter la première ligne
+                        listeVehicules.Add(ligneVehicule);
+
+
+                        if (!string.IsNullOrWhiteSpace(matriculeRemorque))
+                        {
+                            // Dupliquer la demande pour le véhicule remorqué
+                            var vehiculeRemorque = new risqueResponseDto
+                            {
+                                numChassis = GetText("CHASREMO"),
+                                marqueVehicule = GetText("MARQREMO"),
+                                nbPlace = "1",
+                                valeurNeuve = GetText("valeur_neuve"),
+                                valeurVenale = GetText("valeur_venale"),
+                                
+                                modeleVehicule = GetText("TYPEREMO"),
+
+                                nomAssure = GetText("nom_assure"),
+                                cylindree = GetText("cylindree"),
+                                puissanceFiscale = GetText("puissance_fiscale"),
+                                typeVehicule = GetText("type_vehicule"),
+                                numImmatriculation = GetText("MATRREMO"),
+                                numeroMoteur = GetText("numero_moteur"),
+                                genreVehicule = GetText("CODGENAUREMO"),
+                                usageVehicule = ligneVehicule.usageVehicule,
+                                dateMiseEnCirculation = GetText("ANNEREMO"),
+
+                                telAssure = ligneVehicule.telAssure,
+                                typeAssure = ligneVehicule.typeAssure,
+                                mailAssure = ligneVehicule.mailAssure,
+                                chargeUtile = ligneVehicule.chargeUtile,
+                                professionAssure = ligneVehicule.professionAssure,
+
+                                zoneCirculation = ligneVehicule.zoneCirculation,
+                                sourceEnergie = ligneVehicule.sourceEnergie,
+
+                                rc = "0",
+                                montantAutresGaranties = "0",
+                                primeNette = "0",
+                                montantAccessoires = "0",
+                                montantTaxes = "0",
+                                montantCarteBrune = "0",
+                                montantPrimeTtc = "2000",
+                                fga = "0",
+                                isRemorque = true,
+
+                            };
+
+                            listeVehicules.Add(vehiculeRemorque);
+                        }
                     }
-                }
+
+
+
+                
+            }
 
 
                 // 9. Réponse paginée
@@ -3166,7 +3247,7 @@ WHERE vr.CODEINTE = :codeInte
 
                 // RECHERCHE DE LA POLICE CORRESPONDANTE POUR RECUPERER LE BONUS ET LE MALUS
 
-                string sqlPolice = @"SELECT p.BONUMALU FROM POLICE p WHERE p.CODEINTE = :codeIntermediaire AND p.NUMEPOLI = :numPolice AND p.AVENMODI = :numAvenant";
+                string sqlPolice = @"SELECT p.BONUMALU FROM POLICE p WHERE p.CODEINTE = :codeIntermediaire AND p.NUMEPOLI = :numPolice AND NVL(p.AVENMODI,0) = NVL(:numAvenant,0)";
 
                 var parametrePolice = new Dictionary<string, object>
                 {
@@ -3193,12 +3274,6 @@ WHERE vr.CODEINTE = :codeInte
                 }
 
 
-
-
-
-
-
-
                 DateTime? dateEffetQuittance =
                     rowQuittance.ContainsKey("DATEEFFE")
                     && DateTime.TryParse(rowQuittance["DATEEFFE"]?.ToString(), out var dateEffet)
@@ -3206,17 +3281,10 @@ WHERE vr.CODEINTE = :codeInte
                         : null;
 
                 DateTime? dateEcheanceQuittance =
-                    rowQuittance.ContainsKey("DATEECHE")
-                    && DateTime.TryParse(rowQuittance["DATEECHE"]?.ToString(), out var dateEcheance)
-                        ? (
-                            dateEffetQuittance.HasValue
-                            && dateEffetQuittance.Value >= dateEcheance.AddMonths(1)
-                                ? dateEcheance
-                                : dateEcheance.AddDays(1)
-                          )
-                        : null;
-
-
+                   rowQuittance.ContainsKey("DATEEFFE")
+                   && DateTime.TryParse(rowQuittance["DATEEFFE"]?.ToString(), out var dateEcheance)
+                       ? dateEcheance
+                       : null;
 
                 var intermediaire = await _dbContext.t_site
                     .FirstOrDefaultAsync(x =>
@@ -3454,19 +3522,27 @@ NVL(vr.POIDVEHI * 1000, 0) AS ""charge_utile"",
     ), 'NA') AS ""denom_point_vente"",
 
     (
-        SELECT TO_CHAR(NVL(ROUND(SUM(pr.PRIMNETT)), 0))
+        SELECT TO_CHAR(NVL(ROUND(SUM(NVL(pr.PRIMNETT,0) )), 0))
         FROM PRIME_GARANTIE pr
         WHERE pr.NUMEQUIT = :numQuittance
           AND pr.CODERISQ = vr.CODERISQ
-          AND pr.CODEGARA IN (
-              SELECT gg.CODEGARA
-              FROM GARANTIE gg
-              WHERE gg.CODECATE = vr.CATERISQ
-                AND gg.NATUGARA = 'RC'
-          )
+          AND pr.CODEGARA  = 'RC'
     ) AS ""rc"",
 
     'NA' AS ""garantie"",
+
+
+ (select VALERUBR
+from DETAIL_GARANTIE_ACCORDEE
+where CODEGARA = 'RC'
+and CODRUBTA = 'RSSP'
+and CODEINTE = vr.CODEINTE
+and NVL(AVENMODI,0) =  NVL(vr.AVENMODI, 0)
+and  NUMEPOLI = vr.NUMEPOLI
+and CODERISQ = vr.CODERISQ
+
+) as ""reduction_cp"",
+
 
     q.CODEINTE || '/' || q.NUMEPOLI
         AS ""contrat"",
@@ -3796,9 +3872,10 @@ WHERE
                 {
                     code_compagnie = _paramAsaciData.codeCompagnie,
                     code_intermediaire = intermediaire.r_code_eAtci,
-                    code_demandeur = userEdition.r_code_eAtci,
-                    taux_bns = bonusMalusValue.ToString("0.##", CultureInfo.InvariantCulture)
-                    // code_demandeur = "01M93H5REK7Y48TRHDGH57ZCV7",
+                    //code_intermediaire = "ASACI_ATLANTIQUE_1001",
+                   // code_demandeur = "01M93H5REK7Y48TRHDGH57ZCV7",
+                    code_demandeur = userEdition.r_code_eAtci, // -- PROD
+                    taux_bns = bonusMalusValue.ToString("0.##", CultureInfo.InvariantCulture),
                 };
 
 
@@ -3917,17 +3994,16 @@ WHERE
                     var matriculeRemorque = row.ContainsKey("MATRREMO") ? ReplaceString(row["MATRREMO"]?.ToString(), caracteres)?.Trim() : null;
                      
                     var dateEffetLocale = row.ContainsKey("date_effet") ? (row["date_effet"]?.ToString()) : null;
-                    var dateEcheanceLocale = row.ContainsKey("date_echeance") && DateTime.TryParse(row["date_echeance"]?.ToString(), out var dateEcheanceCalcule)
-                ? (
-                row.ContainsKey("date_effet")
-                && DateTime.TryParse(row["date_effet"]?.ToString(), out var dateEffetCalcule)
-                && dateEffetCalcule >= dateEcheanceCalcule.AddMonths(1)
-                ? dateEcheanceCalcule.ToString("yyyy-MM-dd")
-                : dateEcheanceCalcule.AddDays(1).ToString("yyyy-MM-dd")
-                ) : null;
-
+                    var dateEcheanceLocale = row.ContainsKey("date_echeance") ? (row["date_echeance"]?.ToString()) : null;
 
                     var montantPrimeTTC = row.ContainsKey("montant_prime_ttc") ? Convert.ToInt32(row["montant_prime_ttc"] ?? 0) : 0;
+
+                    var montantRc = row.ContainsKey("rc") ? Convert.ToInt32(row["rc"] ?? 0) : 0;
+                    montantRc += row.ContainsKey("reduction_cp") && row["reduction_cp"] != null ? Convert.ToInt32(row["reduction_cp"]) : 0;
+                    montantRc += 1;
+
+                  //  montantRc = 73462;
+
                     var montantRemorqueTTC = 0;
 
                     if (!string.IsNullOrWhiteSpace(matriculeRemorque))
@@ -3937,12 +4013,12 @@ WHERE
                     }
 
                     var demande = new DemandeEditionRequest
-                            {
+                    {
 
                         contrat = row.ContainsKey("contrat") ? row["contrat"]?.ToString() : null,
-                        numero_police =  row.ContainsKey("numero_police") ? row["numero_police"]?.ToString() : null,
-                        bureau_enregistreur  = row.ContainsKey("bureau_enregistreur") ? row["bureau_enregistreur"]?.ToString() : "NA",
-         
+                        numero_police = row.ContainsKey("numero_police") ? row["numero_police"]?.ToString() : null,
+                        bureau_enregistreur = row.ContainsKey("bureau_enregistreur") ? row["bureau_enregistreur"]?.ToString() : "NA",
+
 
                         type_point_vente_compagnie = row.ContainsKey("type_point_vente_compagnie") ? row["type_point_vente_compagnie"]?.ToString() : null,
                         code_point_vente_compagnie = row.ContainsKey("code_point_vente_compagnie") ? row["code_point_vente_compagnie"]?.ToString() : null,
@@ -3953,6 +4029,7 @@ WHERE
                         type_souscripteur = row.ContainsKey("type_souscripteur") ? row["type_souscripteur"]?.ToString() : "NA",
                         adresse_mail_souscripteur = row.ContainsKey("adresse_mail_souscripteur") ? row["adresse_mail_souscripteur"]?.ToString() : "NA",
                         numero_telephone_souscripteur = row.ContainsKey("tel_souscripteur") ? row["tel_souscripteur"]?.ToString()?.Replace(" ", "") ?? "NA" : "NA",
+
                         boite_postale_souscripteur = row.ContainsKey("boite_postale_souscripteur") ? row["boite_postale_souscripteur"]?.ToString() : "NA",
                         numero_rccm = row.ContainsKey("numero_rccm") ? row["numero_rccm"]?.ToString() : "NA",
 
@@ -3990,6 +4067,8 @@ WHERE
                         marque_vehicule = row.ContainsKey("marque_vehicule") ? row["marque_vehicule"]?.ToString() : "NA",
                         puissance_fiscale = row.ContainsKey("puissance_fiscale") ? row["puissance_fiscale"]?.ToString() : "NA",
                         numero_chassis = row.ContainsKey("numero_chassis") ? row["numero_chassis"]?.ToString() : "NA",
+                     //   numero_chassis = row.ContainsKey("numero_chassis") ? row["numero_chassis"]?.ToString()?.Replace("I", "L") ?? "NA": "NA",
+
                         numero_moteur = row.ContainsKey("numero_moteur") ? row["numero_moteur"]?.ToString() : "NA",
                         numero_carte_brune_physique = row.ContainsKey("numero_carte_brune_physique") ? row["numero_carte_brune_physique"]?.ToString() : "NA",
                         cylindree = (row.ContainsKey("cylindree") ? (Convert.ToInt32(row["cylindree"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["cylindree"])) : 1).ToString(),
@@ -4009,14 +4088,14 @@ WHERE
 
                         //   rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : null,
                         //   prime_rc = row.ContainsKey("rc") ? row["rc"]?.ToString() : "NA",
-
-                       //  rc = "155190",
-                       //  prime_rc = "155190",
-
-                         rc = row.ContainsKey("rc") && row["rc"] != null ? (Convert.ToInt32(row["rc"]) + (1000)).ToString() : "NA",
-                         prime_rc = row.ContainsKey("rc") && row["rc"] != null ? (Convert.ToInt32(row["rc"]) + (1000)).ToString() : "NA",
+                        //      rc = "66885",
+                        //        prime_rc = "66885",
 
 
+                      
+
+                        rc = montantRc > 0 ? montantRc.ToString() : "NA",
+                        prime_rc = montantRc > 0 ? montantRc.ToString() : "NA",
 
                         montant_prime_ttc = montantPrimeTTC,
                         poids_total_autorise_en_charge = row.ContainsKey("charge_utile") ? (Convert.ToInt32(row["charge_utile"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["charge_utile"])) : 1
@@ -4080,7 +4159,7 @@ WHERE
                             numero_carte_brune_physique = demande.numero_carte_brune_physique,
                             usage_vehicule = demande.usage_vehicule,
                             numero_moteur = demande.numero_moteur,
-                            model_vehicule = row.ContainsKey("TYPEREMO") ? row["TYPEREMO"]?.ToString() : "NA",
+                            model_vehicule = row.ContainsKey("TYPEREMO") ? row["TYPEREMO"]?.ToString() : demande.model_vehicule,
                             charge_utile = row.ContainsKey("charge_utile_remo") ? row["charge_utile_remo"]?.ToString() : "NA",
                             poids_total_autorise_en_charge = row.ContainsKey("charge_utile_remo") ? (Convert.ToInt32(row["charge_utile_remo"] ?? 1) == 0 ? 1 : Convert.ToInt32(row["charge_utile_remo"])) : 1,
 
@@ -4252,7 +4331,10 @@ WHERE
                         r_marque_remorque = row.ContainsKey("MARQREMO") ? row["MARQREMO"]?.ToString() : null,
                         r_type_remorque = row.ContainsKey("TYPEREMO") ? row["TYPEREMO"]?.ToString() : null,
                         r_mat_remorque = row.ContainsKey("MATRREMO") ? row["MATRREMO"]?.ToString() : null,
-                        r_annee_remorque = row.ContainsKey("ANNEREMO") ? row["ANNEREMO"]?.ToString() : null,
+
+                        r_annee_remorque = row.ContainsKey("ANNEREMO") && DateTime.TryParse(row["ANNEREMO"]?.ToString(), out var anneeRemorque) ? anneeRemorque : null,
+
+
                         r_chautire = row.ContainsKey("CHAUTIRE") ? row["CHAUTIRE"]?.ToString() : null,
                         r_NUMATTRE = row.ContainsKey("NUMATTRE") ? row["NUMATTRE"]?.ToString() : null,
 
@@ -4422,8 +4504,7 @@ WHERE
             }
         }
 
-
-
+       
         [Authorize]
         [HttpGet("souscriptions/{requestId}/lien")]
         public async Task<IActionResult> RegenererLeLienMagic([FromRoute] string requestId)
@@ -5001,7 +5082,7 @@ WHERE
         }
 
         [Authorize]
-        [HttpPost("flotte/file")]
+        [HttpPost("flotte/file/old")]
         public async Task<IActionResult> CreateVehiculeModeleTemplate([FromBody] searchPoliceDto body)
         {
             try
@@ -5274,6 +5355,330 @@ AND  vr.CODEINTE = :codeIntermediaire
                 return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path, detail: ex.Message));
             }
         }
+
+
+
+        [Authorize]
+        [HttpPost("flotte/file")]
+        public async Task<IActionResult> CreateVehiculeModeleTemplateByQuittance([FromBody] souscriptionDto body)
+        {
+            try
+            {
+
+
+
+                // =====================================================
+                // 2. RECHERCHE DE L'INTERMEDIAIRE
+                // =====================================================
+
+                string numQuittance = body.numQuittance.Trim();
+                string sqlQuittance = @"SELECT q.NUMEQUIT, q.NUMEPOLI,q.NUMEAVEN, q.CODEINTE FROM QUITTANCE q WHERE q.NUMEQUIT = :numQuittance AND q.CODTYPQU = 'C'";
+
+                var parametreQuittance = new Dictionary<string, object>
+                {
+                    { ":numQuittance", numQuittance }
+                };
+
+                var rowsQuittance = await _oracleService.ExecuteQueryAsync(sqlQuittance, parametreQuittance);
+
+                if (rowsQuittance == null || !rowsQuittance.Any())
+                {
+                    return NotFound(GeneraleRetour.BuildNotFound(detail: "La police est introuvable dans le système métier.", instance: HttpContext.Request.Path));
+                }
+
+                var rowQuittance = rowsQuittance.First();
+
+
+                if (rowQuittance.ContainsKey("NUMEQUIT") &&
+                    int.TryParse(rowQuittance["NUMEQUIT"]?.ToString(), out int numEquit) &&
+                    numEquit < 0)
+                {
+                    return Conflict(GeneraleRetour.BuildConflict(
+                        detail: "La police n'est pas encore validée, veuillez la valider dans l'outil métier.",
+                        instance: HttpContext.Request.Path
+                    ));
+                }
+
+
+                string codeIntermediaire = rowQuittance["CODEINTE"]?.ToString();
+                string numPolice = rowQuittance["NUMEPOLI"]?.ToString();
+                string numAvenant = rowQuittance["NUMEAVEN"]?.ToString();
+
+
+
+                string reqSql = @"
+SELECT 
+
+     vr.NUMEIMMA AS ""numero_immatriculation"",
+     vr.NUMECHAS AS ""numero_chassis"",
+       vr.MARQVEHI AS ""marque_vehicule"",
+        vr.TYPEVEHI AS ""model_vehicule"",
+   NVL((
+        SELECT MAX(md.CODEDEST) FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100 AND md.NOM_TABL = 'TYPE_VEHICULE'
+          AND md.CODESOUR = vr.CODGENAU
+    ), '') AS ""type_vehicule"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'GENRE_AUTO'
+          AND md.CODESOUR = vr.CODGENAU
+    ), '') AS ""genre_vehicule"",
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'GENRE_AUTO'
+          AND md.CODESOUR = 'RM'
+    ), '') AS ""genre_vehicule_remo"",
+
+       NVL((
+        SELECT MAX(md.CODEDEST) FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100 AND md.NOM_TABL = 'TYPE_VEHICULE'
+          AND md.CODESOUR = 'RM'
+    ), '') AS ""type_vehicule_remo"",
+
+
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'CATEGORIE'
+          AND md.CODESOUR = vr.CATERISQ
+    ), '') AS ""categorie_vehicule"",
+    
+     NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'SOURCE_ENERGIE'
+          AND md.CODESOUR = vr.TYPEMOTE
+    ), '') AS ""source_energie"",
+
+
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'USAGE_AUTO'
+          AND md.CODESOUR = vr.CODUSAAU
+    ), '') AS ""usage_vehicule"",
+
+   
+  vr.NOMBPLAC AS ""nombre_place"",
+  vr.NUMEMOTE AS ""numero_moteur"",
+NVL(vr.POIDVEHI, 0) AS ""charge_utile"",
+
+  
+    NVL((
+        SELECT MAX(md.CODEDEST)
+        FROM EDI_MATRICE md
+        WHERE md.CODE_EDI = 100
+          AND md.NOM_TABL = 'ZONE_TRANSPORT'
+          AND md.CODESOUR = vr.CODZONTR
+    ), 'NA') AS ""zone_circulation"",
+
+    TO_CHAR(vr.DATE_MEC, 'YYYY-MM-DD') AS ""date_prem_mise_circ"",
+
+    TO_CHAR(ROUND(NVL(vr.CAPRIS01, 0))) AS ""valeur_neuve"",
+
+    TO_CHAR(ROUND(NVL(vr.CAPRIS02, 0))) AS ""valeur_venale"",
+
+ NVL(vr.CYLIVEHI, 0) AS ""cylindree"",
+    NVL(vr.PUISVEHI, 0) AS ""puissance_fiscale"",
+
+  vr.CAPRIS01  as VALEVENA,
+  vr.CAPRIS01  as VALENEUF,
+  vr.CODZONTR,
+ vr.CODTYPPE  ,
+  vr.DATEENTR ,
+  vr.DATE_MEC ,
+
+  vr.CODEZONE 
+
+
+FROM RISQUE vr
+ where  vr.NUMEPOLI = :numPolice
+AND  NVL(vr.AVENMODI, 0) = NVL(:numAvenant, 0)
+AND  vr.CODEINTE = :codeIntermediaire
+";
+
+                var parameters = new Dictionary<string, object>
+                {
+                    { ":numPolice", numPolice },
+                    { ":numAvenant", numAvenant },
+                    { ":codeIntermediaire", codeIntermediaire }
+                };
+
+
+                // =====================================================
+                // 5. EXECUTION DE LA REQUETE ORACLE
+                // =====================================================
+
+                var rows = await _oracleService.ExecuteQueryAsync(reqSql, parameters);
+
+
+                if (rows == null || !rows.Any())
+                {
+                    return NotFound(
+                        GeneraleRetour.BuildNotFound(
+                            detail: "Aucune police active ou aucun risque trouvé",
+                            instance: HttpContext.Request.Path
+                        )
+                    );
+                }
+
+
+                // Créer un fichier Excel avec les en-têtes de colonnes du modèle
+                using (var workbook = new ClosedXML.Excel.XLWorkbook())
+                {
+                    var worksheet = workbook.Worksheets.Add("Modèle Véhicule");
+
+                    // Ajouter les en-têtes
+                    var headers = new[]
+                    {
+                        "Numéro d'immatriculation",
+                        "Numéro de châssis",
+                        "Marque",
+                        "Modèle",
+                        "Type de véhicule",
+                        "Genre du véhicule",
+                        "Catégorie du véhicule",
+                        "Énergie",
+                        "Usage",
+                        "Ville de circulation",
+                        "Puissance fiscale (CV)",
+                        "Cylindrée (cm3)",
+                        "Nombre de places",
+                        "Poids à vide (tonnes)",
+                        "Charge utile (tonnes)",
+                        "PTAC (tonnes)",
+                        "Date de première mise en circulation",
+                        "Année de fabrication",
+                        "Valeur à neuf",
+                        "Valeur vénale",
+                        "Équipé GPS",
+                        "Avec remorque",
+                        "Tracteur routier",
+                        "Kilométrage",
+                        "Nombre de cartes",
+                        "Double commande",
+                        "Tandem"
+                    };
+
+
+                    // Écrire les en-têtes dans la première ligne
+                    for (int col = 1; col <= headers.Length; col++)
+                    {
+                        var cell = worksheet.Cell(1, col);
+
+                        cell.Value = headers[col - 1];
+                        cell.Style.Font.Bold = true;
+                        cell.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.LightGray;
+                    }
+
+
+                    int excelRow = 2;
+
+                    foreach (var row in rows)
+                    {
+                        worksheet.Cell(excelRow, 1).Value = row["numero_immatriculation"]?.ToString();
+                        worksheet.Cell(excelRow, 2).Value = row["numero_chassis"]?.ToString();
+                        worksheet.Cell(excelRow, 3).Value = row["marque_vehicule"]?.ToString();
+                        worksheet.Cell(excelRow, 4).Value = row["model_vehicule"]?.ToString();
+                        worksheet.Cell(excelRow, 5).Value = row["type_vehicule"]?.ToString();
+                        worksheet.Cell(excelRow, 6).Value = row["genre_vehicule"]?.ToString();
+                        worksheet.Cell(excelRow, 7).Value = row["categorie_vehicule"]?.ToString();
+
+                        worksheet.Cell(excelRow, 8).Value = row["source_energie"]?.ToString();
+                        worksheet.Cell(excelRow, 9).Value = row["usage_vehicule"]?.ToString();
+                        //worksheet.Cell(excelRow, 10).Value = row["zone_circulation"]?.ToString();
+                        worksheet.Cell(excelRow, 10).Value = "ABJ";
+
+
+                        worksheet.Cell(excelRow, 11).Value = row["puissance_fiscale"]?.ToString() ?? "0";
+                        worksheet.Cell(excelRow, 12).Value = row["cylindree"]?.ToString() ?? "0";
+                        worksheet.Cell(excelRow, 13).Value = row["nombre_place"]?.ToString() ?? "0";
+
+
+                        worksheet.Cell(excelRow, 14).Value = 0; // Poids à vide
+                        worksheet.Cell(excelRow, 15).Value = row["charge_utile"]?.ToString() ?? "0";
+                        worksheet.Cell(excelRow, 16).Value = row["charge_utile"]?.ToString() ?? "0"; // PTAC
+
+                        worksheet.Cell(excelRow, 17).Value = row["date_prem_mise_circ"]?.ToString();
+                        worksheet.Cell(excelRow, 18).Value = ""; // Année fabrication
+
+                        worksheet.Cell(excelRow, 19).Value = row["valeur_neuve"]?.ToString() ?? "0";
+                        worksheet.Cell(excelRow, 20).Value = row["valeur_venale"]?.ToString() ?? "0";
+
+                        // Informations complémentaires
+                        worksheet.Cell(excelRow, 21).Value = "";  // EquipeGPS
+                        worksheet.Cell(excelRow, 22).Value = ""; // AvecRemorque
+                        worksheet.Cell(excelRow, 23).Value = ""; // TracteurRoutier
+                        worksheet.Cell(excelRow, 24).Value = ""; // Kilometrage
+                        worksheet.Cell(excelRow, 25).Value = ""; // NombreCartes
+                        worksheet.Cell(excelRow, 26).Value = ""; // DoubleCommande
+                        worksheet.Cell(excelRow, 27).Value = ""; // Tandem
+
+
+                        excelRow++;
+                    }
+
+
+                    // Ajuster la largeur des colonnes
+                    worksheet.Columns().AdjustToContents();
+
+                    // Sauvegarder le fichier
+                    var fileName = $"Modele_Vehicule_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx";
+                    var uploadPath = Path.Combine(GetWebRoot(), "uploads", "modeles-vehicules");
+
+                    // Créer le dossier s'il n'existe pas
+                    if (!Directory.Exists(uploadPath))
+                    {
+                        Directory.CreateDirectory(uploadPath);
+                    }
+
+                    var filePath = Path.Combine(uploadPath, fileName);
+
+                    // Sauvegarder le fichier
+                    workbook.SaveAs(filePath);
+
+                    // Générer l'URL de téléchargement
+                    var scheme = HttpContext.Request.Scheme;
+                    var host = HttpContext.Request.Host;
+                    var downloadUrl = $"{scheme}://{host}/api/ask/vehicule-modele/download-file/{fileName}";
+
+                    _logger.LogInformation($"Modèle de véhicule créé : {fileName} - Lien : {downloadUrl}");
+
+                    return Ok(new FileDownloadLinkDto
+                    {
+                        Success = true,
+                        FileName = fileName,
+                        DownloadUrl = downloadUrl,
+                        Message = $"Fichier modèle généré avec succès ({rows.Count} véhicule(s))",
+                        CreatedAt = DateTime.Now
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erreur lors de la création du modèle de véhicule");
+                return StatusCode(500, GeneraleRetour.BuildProblemResponse500(instance: HttpContext.Request.Path, detail: ex.Message));
+            }
+        }
+
+
+
+
+
+
+
+
+
 
         [NonAction]
         private async Task<bool> HasAccessToJob(t_job jobRec, t_user user)

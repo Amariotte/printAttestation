@@ -21,8 +21,9 @@ namespace print_attestation.Interface
       
 
         Task<List<string>> GetDemandesADistribuerAttestationAsync();
-       
 
+
+        Task<int> ExpirerDemandesEnAttenteAsync(CancellationToken cancellationToken);
         Task<List<DemandeSuiviDto>> GetDemandesASuivreAsync();
         Task DistribuerLesAttestationsAsync(string requestId);
 

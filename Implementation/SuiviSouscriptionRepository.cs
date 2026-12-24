@@ -85,6 +85,7 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
 
                 if (!dejaPresente)
                 {
+                 
 
                     // DATENAIS A JOURTER
 
@@ -147,7 +148,7 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
 
                         // Identification de l'attestation
                      //   { "IDENATTE", d.r_id },
-                         { "NUMATTDI", $"{d.r_id}_{d.r_id}" },
+                         { "NUMATTDI", d.r_num_attestation},
 
                         // Dates
                         { "DATEFFAT", d.r_requete_edition.r_date_effet ?? (object)DBNull.Value },
@@ -231,7 +232,7 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
                         { "DATE_MEC", d.r_date_mec },
 
                         // Bordereaux
-                        { "NUMEBORD", d.r_LIBPROAT },
+                        { "NUMEBORD", d.r_num_board },
 
                         // Libellés
                         { "LIBPROAT", d.r_LIBPROAT },
@@ -327,6 +328,19 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
             .ToListAsync();
     }
 
+    public Task<int> ExpirerDemandesEnAttenteAsync(CancellationToken cancellationToken)
+    {
+        var maintenant = DateTime.Now;
+        return _context.t_requete_edition
+            .Where(x => !x.r_is_delete && x.r_date_expiration_lien_magic != null &&
+                x.r_date_expiration_lien_magic <= maintenant &&
+                (x.r_statut_asaci == STATUT_SOUSCRIPTION.EN_ATTENTE ||
+                 x.r_statut_asaci == STATUT_SOUSCRIPTION.EN_ATTENTE_DOCUMENTS || 
+                 x.r_statut_asaci == STATUT_SOUSCRIPTION.TRANSMIS_ELINK ||
+                x.r_statut_asaci == STATUT_SOUSCRIPTION.VALIDE))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.r_statut_asaci, STATUT_SOUSCRIPTION.EXPIRE), cancellationToken);
+    }
+
     public async Task<List<DemandeSuiviDto>> GetDemandesASuivreAsync()
     {
 
@@ -388,11 +402,17 @@ public class SuiviSouscriptionRepository : ISuiviSouscriptionRepository
         }
 
 
-        demande.r_statut_asaci = statut;
-        demande.r_response_statut_json = reponseJson;
-        _context.t_requete_edition.Update(demande);
-
-        await _context.SaveChangesAsync();
+        var maintenant = DateTime.Now;
+        await _context.t_requete_edition
+            .Where(x => x.r_id == demande.r_id && !x.r_is_delete &&
+                (x.r_statut_asaci == null || x.r_statut_asaci != STATUT_SOUSCRIPTION.EXPIRE))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.r_statut_asaci, x =>
+                    x.r_date_expiration_lien_magic != null && x.r_date_expiration_lien_magic <= maintenant &&
+                    (x.r_statut_asaci == STATUT_SOUSCRIPTION.EN_ATTENTE ||
+                     x.r_statut_asaci == STATUT_SOUSCRIPTION.EN_ATTENTE_DOCUMENTS)
+                        ? STATUT_SOUSCRIPTION.EXPIRE : statut)
+                .SetProperty(x => x.r_response_statut_json, reponseJson));
     }
 
     public async Task MettreAJourEtapeAttestation(string requestId, ETAPE_ATTESTATIONS etapeAttestation, string listeAttestationsJson)

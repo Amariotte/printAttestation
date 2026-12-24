@@ -58,6 +58,9 @@ public class GetStatutBackgroundService : BackgroundService
         var repository = scope.ServiceProvider .GetRequiredService<ISuiviSouscriptionRepository>();
         var serviceAsaci = scope.ServiceProvider .GetRequiredService<ServiceAsaci>();
 
+        var nombreExpirees = await repository.ExpirerDemandesEnAttenteAsync(cancellationToken);
+        _logger.LogInformation("{Nombre} demande(s) en attente expirée(s).", nombreExpirees);
+
         var demandes = await repository.GetDemandesASuivreAsync();
 
         _logger.LogInformation("{Nombre} demande(s) à contrôler.", demandes.Count);
@@ -113,7 +116,7 @@ public class GetStatutBackgroundService : BackgroundService
                 // Mise à jour en base
                 await repository.MettreAJourStatutRequeteAsync(demande.requestId, statut, retour.data);
 
-                _logger.LogInformation("Statut actualisé : {RequestId} => {Statut}", demande.requestId, statut);
+                _logger.LogInformation("Statut ASACI reçu : {RequestId} => {Statut}", demande.requestId, statut);
             }
             catch (Exception ex)
             {
